@@ -8,14 +8,14 @@ import {
 import { cn } from '../lib/utils';
 import { CreatePostPage } from './CreatePostPage';
 import { db } from '../lib/firebase';
-import { ref, onValue, update, push, serverTimestamp, get } from 'firebase/database';
+import { ref, onValue, update, push, remove, serverTimestamp, get, set } from 'firebase/database';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { UserProfileAvatar } from '../components/UserProfileAvatar';
 import { NotificationModal } from '../components/NotificationModal';
 import { NewsReaderModal, NewsItem } from '../components/NewsReaderModal';
 import { ResearchReaderModal, ResearchItem } from '../components/ResearchReaderModal';
-import { RefreshCw, Sparkles, Filter, Bookmark, ExternalLink } from 'lucide-react';
+import { RefreshCw, Sparkles, Filter, Bookmark, ExternalLink, Trash2, Plus } from 'lucide-react';
 
 type PostItem = {
   id: string;
@@ -348,7 +348,18 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const [activeFilter, setActiveFilter] = useState('Trending');
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreatePost, setShowCreatePost] = useState(false);
-  const [streamPosts, setStreamPosts] = useState<PostItem[]>([]);
+  const [streamPosts, setStreamPosts] = useState<PostItem[]>(() => {
+    try {
+      const cached = localStorage.getItem('garuda_local_posts');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return [...parsed, ...DEFAULT_COMMUNITY_POSTS];
+        }
+      }
+    } catch (e) {}
+    return DEFAULT_COMMUNITY_POSTS;
+  });
   const [likedPosts, setLikedPosts] = useState<Record<string, boolean>>({});
   const [dislikedPosts, setDislikedPosts] = useState<Record<string, boolean>>({});
   const [expandedPosts, setExpandedPosts] = useState<Record<string, boolean>>({});
@@ -359,6 +370,8 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const [copiedToast, setCopiedToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('Tautan stream berhasil disalin');
   const [selectedImagePreview, setSelectedImagePreview] = useState<string | null>(null);
+  const [postToDelete, setPostToDelete] = useState<PostItem | null>(null);
+  const [activePostMenuId, setActivePostMenuId] = useState<string | null>(null);
 
   // Dynamic Live News & Research states with immediate rich defaults
   const [liveNews, setLiveNews] = useState<NewsItem[]>(DEFAULT_LIVE_NEWS);
@@ -506,13 +519,14 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
     return () => unsubscribeProfile();
   }, [activeUid]);
 
-  // Real-time listener for posts from Firebase
+  // Real-time listener for posts from Firebase with instant local fallback
   useEffect(() => {
     const postsRef = ref(db, 'posts');
     const unsubscribe = onValue(postsRef, (snapshot) => {
+      let firebaseList: PostItem[] = [];
       if (snapshot.exists()) {
         const data = snapshot.val();
-        const firebaseList: PostItem[] = Object.entries(data).map(([key, value]: [string, any]) => {
+        firebaseList = Object.entries(data).map(([key, value]: [string, any]) => {
           let displayTime = value.time;
           if (value.createdAt && typeof value.createdAt === 'number') {
             const d = new Date(value.createdAt);
@@ -552,17 +566,70 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
             dislikes: value.dislikes || 0,
             comments: value.comments || 0
           };
-        }).sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
-
-        // Combine Firebase posts with default realistic posts
-        setStreamPosts([...firebaseList, ...DEFAULT_COMMUNITY_POSTS]);
-      } else {
-        setStreamPosts(DEFAULT_COMMUNITY_POSTS);
+        });
       }
+
+      // Merge with locally cached posts that might not have reached server yet
+      let localPosts: PostItem[] = [];
+      try {
+        const cached = localStorage.getItem('garuda_local_posts');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) {
+            localPosts = parsed;
+          }
+        }
+      } catch (e) {}
+
+      // Deduplicate posts
+      const seen = new Set<string>();
+      const combined: PostItem[] = [];
+
+      for (const p of [...localPosts, ...firebaseList]) {
+        if (!seen.has(p.id)) {
+          seen.add(p.id);
+          combined.push(p);
+        }
+      }
+
+      combined.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      setStreamPosts(combined.length > 0 ? [...combined, ...DEFAULT_COMMUNITY_POSTS] : DEFAULT_COMMUNITY_POSTS);
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [activeUid, currentUsername, currentDisplayName, userAvatarId, userCustomPhotoUrl]);
+
+  const handleDeletePost = async (post: PostItem) => {
+    try {
+      // 1. Remove from local state
+      setStreamPosts(prev => prev.filter(p => p.id !== post.id));
+      
+      // 2. Remove from local storage cache
+      try {
+        const cachedStr = localStorage.getItem('garuda_local_posts');
+        if (cachedStr) {
+          const cachedList = JSON.parse(cachedStr);
+          const filtered = cachedList.filter((p: any) => p.id !== post.id);
+          localStorage.setItem('garuda_local_posts', JSON.stringify(filtered));
+        }
+      } catch (e) {}
+
+      // 3. Remove from Firebase RTDB
+      if (!post.id.startsWith('default_')) {
+        await remove(ref(db, `posts/${post.id}`));
+      }
+
+      setToastMessage('Postingan berhasil dihapus');
+      setCopiedToast(true);
+      setTimeout(() => setCopiedToast(false), 2500);
+    } catch (err) {
+      console.error('Failed to delete post:', err);
+    } finally {
+      setPostToDelete(null);
+      setActivePostMenuId(null);
+    }
+  };
 
   const handleToggleLike = (postId: string) => {
     const isLiked = likedPosts[postId];
@@ -587,7 +654,7 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
       return p;
     }));
 
-    if (!postId.startsWith('post_')) {
+    if (!postId.startsWith('default_')) {
       const postRef = ref(db, `posts/${postId}`);
       update(postRef, {
         likes: isLiked ? Math.max(0, (streamPosts.find(p => p.id === postId)?.likes || 1) - 1) : ((streamPosts.find(p => p.id === postId)?.likes || 0) + 1)
@@ -616,22 +683,25 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
     }));
   };
 
-  const handleAddComment = () => {
+  const handleAddComment = async () => {
     if (!commentInput.trim() || !activeCommentPost) return;
 
     const newComment = {
-      id: Date.now().toString(),
+      id: `comm_${Date.now()}`,
       user: currentUsername || defaultUsername,
       text: commentInput.trim(),
       time: 'Baru saja'
     };
 
+    const updatedCommentsList = [...(activeCommentPost.commentsList || []), newComment];
+    const newCommentCount = (activeCommentPost.comments || 0) + 1;
+
     setStreamPosts(prev => prev.map(p => {
       if (p.id === activeCommentPost.id) {
         return {
           ...p,
-          comments: (p.comments || 0) + 1,
-          commentsList: [...(p.commentsList || []), newComment]
+          comments: newCommentCount,
+          commentsList: updatedCommentsList
         };
       }
       return p;
@@ -639,17 +709,32 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
 
     setActiveCommentPost(prev => prev ? ({
       ...prev,
-      comments: (prev.comments || 0) + 1,
-      commentsList: [...(prev.commentsList || []), newComment]
+      comments: newCommentCount,
+      commentsList: updatedCommentsList
     }) : null);
+
+    // Sync to Firebase RTDB
+    if (!activeCommentPost.id.startsWith('default_')) {
+      try {
+        const postRef = ref(db, `posts/${activeCommentPost.id}`);
+        await update(postRef, {
+          comments: newCommentCount,
+          commentsList: updatedCommentsList
+        });
+      } catch (e) {
+        console.warn('Comment sync note:', e);
+      }
+    }
 
     setCommentInput('');
   };
 
   const handleSharePost = (post: PostItem) => {
     navigator.clipboard?.writeText?.(`https://brusascs.com/post/${post.id}`);
+    setToastMessage('Tautan stream berhasil disalin');
     setCopiedToast(true);
     setTimeout(() => setCopiedToast(false), 2500);
+    setActivePostMenuId(null);
   };
 
   const filteredPosts = streamPosts.filter(post => {
@@ -853,7 +938,7 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                     key={filter}
                     onClick={() => setActiveFilter(filter)}
                     className={cn(
-                      "px-3.5 py-1 rounded-full text-xs whitespace-nowrap transition-all shrink-0",
+                      "px-3.5 py-1 rounded-full text-xs whitespace-nowrap transition-all shrink-0 cursor-pointer",
                       isActive
                         ? "border border-[#00B26A] text-[#00B26A] bg-[#00B26A]/5 font-semibold"
                         : "border border-gray-200 text-gray-600 hover:border-gray-300 font-normal"
@@ -868,8 +953,20 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
               </button>
             </div>
 
+            {/* Quick Compose Bar */}
+            <div 
+              onClick={() => setShowCreatePost(true)}
+              className="px-4 py-3 bg-white border-b border-gray-100 flex items-center gap-3 cursor-pointer hover:bg-gray-50/80 transition-colors"
+            >
+              <UserProfileAvatar avatarId={userAvatarId} customPhotoUrl={userCustomPhotoUrl} size="sm" />
+              <div className="flex-1 px-3.5 py-2 bg-gray-100/90 hover:bg-gray-100 rounded-full text-xs text-gray-500 transition-colors flex items-center justify-between shadow-2xs">
+                <span>Tulis ide, analisis $BBCA, kripto...</span>
+                <SquarePen className="w-4 h-4 text-[#00B26A]" />
+              </div>
+            </div>
+
             {/* Stream Feed Posts */}
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-gray-100 pb-20">
               {filteredPosts.length > 0 ? (
                 filteredPosts.map((post, idx) => {
                   const isExpanded = expandedPosts[post.id];
@@ -877,9 +974,12 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                   const isDisliked = dislikedPosts[post.id];
                   const textLength = post.text?.length || 0;
                   const shouldTruncate = textLength > 280 && !isExpanded;
+                  const isAuthor = (post.authorUid && post.authorUid === activeUid) ||
+                    (post.author && currentUsername && post.author.toLowerCase() === currentUsername.toLowerCase()) ||
+                    (activeUid === 'dewanggamiliarder' && (post.author === 'dewanggamiliarder' || post.author === 'BrusaSekuritas'));
 
                   return (
-                    <article key={`post-${post.id}-${idx}`} className="p-4 bg-white hover:bg-gray-50/40 transition-colors">
+                    <article key={`post-${post.id}-${idx}`} className="p-4 bg-white hover:bg-gray-50/40 transition-colors relative">
                       {/* Post Header: Avatar, Name, Verified Badge, Time, Menu */}
                       <div className="flex items-start justify-between mb-2">
                         <div className="flex items-center gap-3">
@@ -938,13 +1038,43 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                           </div>
                         </div>
 
-                        {/* Top Right More Options */}
-                        <button 
-                          onClick={() => handleSharePost(post)}
-                          className="text-gray-400 hover:text-gray-600 p-1"
-                        >
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
+                        {/* Top Right More Options Dropdown */}
+                        <div className="relative">
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActivePostMenuId(activePostMenuId === post.id ? null : post.id);
+                            }}
+                            className="text-gray-400 hover:text-gray-600 p-1.5 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
+                          >
+                            <MoreHorizontal className="w-4 h-4" />
+                          </button>
+
+                          {activePostMenuId === post.id && (
+                            <div className="absolute right-0 top-full mt-1 w-44 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-30 animate-in fade-in zoom-in-95">
+                              <button
+                                onClick={() => handleSharePost(post)}
+                                className="w-full px-3.5 py-2 text-left text-xs font-semibold text-gray-700 hover:bg-gray-50 flex items-center gap-2 transition-colors cursor-pointer"
+                              >
+                                <Share2 className="w-3.5 h-3.5 text-gray-500" />
+                                <span>Salin Tautan</span>
+                              </button>
+
+                              {isAuthor && (
+                                <button
+                                  onClick={() => {
+                                    setActivePostMenuId(null);
+                                    setPostToDelete(post);
+                                  }}
+                                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Hapus Postingan</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       {/* Tagged Cashtags (if any separately) */}
@@ -1704,6 +1834,48 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
               className="max-w-full max-h-[92vh] object-contain rounded-2xl shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             />
+          </div>
+        </div>
+      )}
+      {/* Floating Action Button (FAB) to Create Post */}
+      {activeTab === 'STREAM' && (
+        <button
+          onClick={() => setShowCreatePost(true)}
+          className="fixed bottom-20 right-5 z-40 w-13 h-13 rounded-full bg-gradient-to-tr from-[#00B26A] to-emerald-400 text-white flex items-center justify-center shadow-lg shadow-[#00B26A]/35 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+          title="Tulis Postingan Baru"
+        >
+          <SquarePen className="w-5 h-5" />
+        </button>
+      )}
+
+      {/* DELETE POST CONFIRMATION MODAL */}
+      {postToDelete && (
+        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-2xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl p-5 max-w-xs w-full shadow-2xl space-y-4">
+            <div className="flex flex-col items-center text-center">
+              <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mb-3">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-bold text-gray-900">Hapus Postingan?</h3>
+              <p className="text-xs text-gray-500 mt-1">Postingan ini akan dihapus permanen dari Stream dan Profil Anda.</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setPostToDelete(null)}
+                className="w-full py-2.5 rounded-xl border border-gray-200 font-semibold text-xs text-gray-700 hover:bg-gray-50 active:scale-95 transition-all cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeletePost(postToDelete)}
+                className="w-full py-2.5 rounded-xl bg-rose-600 font-bold text-xs text-white hover:bg-rose-700 active:scale-95 shadow-xs transition-all cursor-pointer"
+              >
+                Hapus
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -46,11 +46,12 @@ export const BlueVerifiedBadge = ({ className = "w-4 h-4" }: { className?: strin
 );
 
 export function ProfilePage({ onClose }: ProfilePageProps) {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   // Default view is 'menu' as shown in Stockbit main profile menu screenshot
   const [subView, setSubView] = useState<'menu' | 'profile' | 'edit' | 'deposit'>('menu');
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [showCreatePost, setShowCreatePost] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [balance, setBalance] = useState<number>(0);
   const [rdnCopied, setRdnCopied] = useState(false);
   const [userPosts, setUserPosts] = useState<any[]>([]);
@@ -442,11 +443,9 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
   
   const handleLogout = async () => {
     try {
-      if (auth.currentUser) {
-        await signOut(auth);
-      }
+      setShowLogoutConfirm(false);
+      await logout();
     } catch (error: any) {
-      // Gracefully handle browser/IndexedDB closing state in preview environments
       console.warn('Notice during logout (handled safely):', error?.message || error);
     } finally {
       try {
@@ -671,7 +670,7 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
               <MenuItem icon={Users} title="External Community" />
 
               <SectionHeader title="Login" />
-              <MenuItem icon={LogOut} title="Keluar" onClick={handleLogout} />
+              <MenuItem icon={LogOut} title="Keluar" onClick={() => setShowLogoutConfirm(true)} />
             </div>
           </div>
         </div>
@@ -1306,6 +1305,38 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
           onClose={() => setShowAvatarModal(false)}
           onSave={handleSaveAvatar}
         />
+      )}
+
+      {/* 7. LOGOUT CONFIRMATION MODAL */}
+      {showLogoutConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-xs bg-white rounded-2xl p-5 shadow-2xl space-y-4">
+            <div className="flex flex-col items-center text-center">
+              <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mb-3">
+                <LogOut className="w-6 h-6 ml-0.5" />
+              </div>
+              <h3 className="text-base font-bold text-gray-900">Keluar dari Akun?</h3>
+              <p className="text-xs text-gray-500 mt-1">Anda harus masuk kembali untuk mengelola portofolio, charting, dan stream.</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(false)}
+                className="w-full py-2.5 rounded-xl border border-gray-200 font-semibold text-xs text-gray-700 hover:bg-gray-50 active:scale-95 transition-all cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full py-2.5 rounded-xl bg-rose-600 font-bold text-xs text-white hover:bg-rose-700 active:scale-95 shadow-xs transition-all cursor-pointer"
+              >
+                Ya, Keluar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

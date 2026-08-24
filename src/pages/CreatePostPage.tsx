@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { 
   ChevronLeft, Globe, Lock, Users, Target, BarChart2, 
   Paperclip, Image as ImageIcon, X, Plus, TrendingUp, TrendingDown,
-  Smile, Check
+  Smile, Check, Hash, Sparkles, AlertCircle
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,6 +17,10 @@ interface CreatePostPageProps {
   defaultSymbol?: string;
 }
 
+const POPULAR_TICKERS = [
+  'BBCA', 'BBRI', 'BMRI', 'BBNI', 'TLKM', 'ASII', 'GOTO', 'AMMN', 'BREN', 'UNTR', 'ICBP', 'BTC', 'ETH'
+];
+
 export function CreatePostPage({ 
   onClose, 
   onPostCreated, 
@@ -30,9 +34,14 @@ export function CreatePostPage({
   const [audience, setAudience] = useState<'Semua Orang' | 'Pengikut' | 'Hanya Saya'>('Semua Orang');
   const [showAudienceMenu, setShowAudienceMenu] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Profile data
-  const isDewanggaUser = user?.email?.toLowerCase().includes('dewanggamiliarder');
+  const isDewanggaUser = 
+    user?.email?.toLowerCase().includes('dewanggamiliarder') || 
+    activeUid === 'dewanggamiliarder' ||
+    user?.displayName?.toLowerCase().includes('brusa');
+
   const defaultDisplayName = isDewanggaUser ? 'Brusa Sekuritas' : (user?.displayName || (user?.email ? user.email.split('@')[0] : 'Investor'));
   const defaultUsername = isDewanggaUser ? 'BrusaSekuritas' : (user?.email ? user.email.split('@')[0] : 'investor_user');
   const [username, setUsername] = useState(defaultUsername);
@@ -45,9 +54,11 @@ export function CreatePostPage({
   const [sentiment, setSentiment] = useState<'BULLISH' | 'BEARISH' | null>(null);
   const [showSentimentPicker, setShowSentimentPicker] = useState(false);
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [showPoll, setShowPoll] = useState(false);
   const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
   const [showGifPicker, setShowGifPicker] = useState(false);
+  const [showTickerBar, setShowTickerBar] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -67,22 +78,76 @@ export function CreatePostPage({
       }
     }).catch(console.error);
 
-    // Auto focus textarea
     if (textareaRef.current) {
       textareaRef.current.focus();
     }
   }, [activeUid]);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Image compressor to ensure lightning fast posting and avoid payload issues
+  const compressImage = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (event) => {
+        const img = new Image();
+        img.src = event.target?.result as string;
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+          const maxDim = 1200;
+
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(img.src);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          resolve(compressedDataUrl);
+        };
+        img.onerror = (err) => reject(err);
+      };
+      reader.onerror = (err) => reject(err);
+    });
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (reader.result) {
-          setAttachedImage(reader.result as string);
-        }
-      };
-      reader.readAsDataURL(file);
+      try {
+        setIsUploadingImage(true);
+        setErrorMsg(null);
+        const compressed = await compressImage(file);
+        setAttachedImage(compressed);
+      } catch (err) {
+        console.error('Image compression failed:', err);
+        setErrorMsg('Gagal memproses gambar. Coba gambar lain.');
+      } finally {
+        setIsUploadingImage(false);
+      }
+    }
+  };
+
+  const insertTicker = (symbol: string) => {
+    setText(prev => {
+      const trimmed = prev.trimEnd();
+      return trimmed.length > 0 ? `${trimmed} $${symbol} ` : `$${symbol} `;
+    });
+    if (textareaRef.current) {
+      textareaRef.current.focus();
     }
   };
 
@@ -94,18 +159,34 @@ export function CreatePostPage({
   ];
 
   const handlePost = async () => {
-    if (!text.trim() && !attachedImage) return;
+    const cleanText = text.trim();
+    if (!cleanText && !attachedImage) {
+      setErrorMsg('Tulis ide postingan atau lampirkan gambar terlebih dahulu.');
+      return;
+    }
 
     setIsSubmitting(true);
+    setErrorMsg(null);
+
     try {
       const isDewangga = 
         username?.toLowerCase() === 'brusasekuritas' ||
         username?.toLowerCase() === 'bursasekuritas' ||
         username?.toLowerCase() === 'dewanggamiliarder' || 
-        user?.email?.startsWith('dewanggamiliarder') || 
+        user?.email?.toLowerCase().includes('dewangga') || 
         activeUid === 'dewanggamiliarder';
 
-      const newPost = {
+      const now = new Date();
+      const timeStr = now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: '2-digit' }) + ', ' + 
+                      now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
+
+      const postId = `post_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+      // Extract cashtags ($BBCA, $BTC, etc.)
+      const extractedTags = (cleanText.match(/\$[A-Za-z0-9]+/g) || []).map(t => t.toUpperCase());
+
+      const postData = {
+        id: postId,
         author: username || defaultUsername,
         authorName: displayName || defaultDisplayName,
         authorUid: activeUid,
@@ -113,53 +194,50 @@ export function CreatePostPage({
         avatarId: avatarId || 'cat_glasses',
         photoUrl: customPhotoUrl || null,
         isVerified: isDewangga,
-        text: text.trim(),
+        text: cleanText,
+        tags: extractedTags.length > 0 ? extractedTags : null,
         audience,
         sentiment: sentiment || null,
         mediaUrl: attachedImage || null,
         poll: showPoll ? {
-          question: text.trim() || 'Pertanyaan Polling',
-          options: pollOptions.filter(o => o.trim().length > 0).map(text => ({ text, votes: 0 })),
+          question: cleanText || 'Polling Komunitas',
+          options: pollOptions.filter(o => o.trim().length > 0).map(t => ({ text: t.trim(), votes: 0 })),
           totalVotes: 0
         } : null,
-        time: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: '2-digit' }) + ', ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':'),
+        time: timeStr,
         createdAt: Date.now(),
         likes: 0,
         dislikes: 0,
-        comments: 0
+        comments: 0,
+        commentsList: []
       };
 
-      // Save to Firebase Realtime Database
-      const postsRef = ref(db, 'posts');
-      const newPostRef = push(postsRef);
-      await set(newPostRef, {
-        ...newPost,
-        id: newPostRef.key
-      });
+      // 1. Optimistically store in local storage cache
+      try {
+        const cachedStr = localStorage.getItem('garuda_local_posts');
+        const cachedList = cachedStr ? JSON.parse(cachedStr) : [];
+        localStorage.setItem('garuda_local_posts', JSON.stringify([postData, ...cachedList].slice(0, 50)));
+      } catch (e) {
+        console.warn('Local storage cache warning:', e);
+      }
 
+      // 2. Save to Firebase Realtime Database
+      try {
+        const postsRef = ref(db, `posts/${postId}`);
+        await set(postsRef, postData);
+      } catch (fbErr) {
+        console.warn('Firebase RTDB post sync note (cached locally):', fbErr);
+      }
+
+      // 3. Trigger callback for immediate UI update
       if (onPostCreated) {
-        onPostCreated({
-          ...newPost,
-          id: newPostRef.key
-        });
+        onPostCreated(postData);
       }
 
       onClose();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to create post:', err);
-      // Fallback local close
-      if (onPostCreated) {
-        onPostCreated({
-          id: `post_${Date.now()}`,
-          author: username || defaultUsername,
-          avatar: avatarUrl,
-          text: text.trim(),
-          time: 'Baru saja',
-          likes: 0,
-          comments: 0
-        });
-      }
-      onClose();
+      setErrorMsg('Terjadi kendala saat mempublikasikan postingan. Silakan coba kembali.');
     } finally {
       setIsSubmitting(false);
     }
@@ -182,7 +260,7 @@ export function CreatePostPage({
       <header className="flex h-14 items-center justify-between px-4 border-b border-gray-100 bg-white shrink-0">
         <button 
           onClick={onClose}
-          className="p-1 -ml-1 text-gray-700 hover:text-gray-900 rounded-full hover:bg-gray-100 transition-colors"
+          className="p-1.5 -ml-1 text-gray-700 hover:text-gray-900 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-6 h-6 stroke-[2]" />
         </button>
@@ -193,20 +271,28 @@ export function CreatePostPage({
 
         <button 
           onClick={handlePost}
-          disabled={!isPostActive || isSubmitting}
+          disabled={!isPostActive || isSubmitting || isUploadingImage}
           className={cn(
-            "text-[15px] font-bold transition-colors duration-150 px-2 py-1",
-            isPostActive && !isSubmitting 
-              ? "text-[#00B26A] hover:text-[#009659] cursor-pointer" 
-              : "text-[#A3E5C8] cursor-not-allowed"
+            "text-[14px] font-bold transition-all px-3 py-1.5 rounded-lg active:scale-95",
+            isPostActive && !isSubmitting && !isUploadingImage
+              ? "bg-[#00B26A] text-white hover:bg-[#009659] shadow-xs cursor-pointer" 
+              : "bg-gray-100 text-gray-400 cursor-not-allowed"
           )}
         >
-          {isSubmitting ? 'Memuat...' : 'Post'}
+          {isSubmitting ? 'Posting...' : isUploadingImage ? 'Memuat Foto...' : 'Post'}
         </button>
       </header>
 
       {/* BODY CONTENT */}
-      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-20 no-scrollbar">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-10 no-scrollbar">
+        {/* Error Notification if any */}
+        {errorMsg && (
+          <div className="mb-3 p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-600 text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
         {/* User Info & Audience Row */}
         <div className="flex items-center gap-3 mb-4">
           <UserProfileAvatar avatarId={avatarId} customPhotoUrl={customPhotoUrl} size="md" />
@@ -214,21 +300,26 @@ export function CreatePostPage({
           <div className="flex flex-col items-start">
             <div className="flex items-center gap-1.5">
               <span className="text-[14px] font-bold text-gray-900 leading-tight">
-                {username}
+                {displayName || username}
               </span>
-              {(username?.toLowerCase() === 'dewanggamiliarder' || username?.toLowerCase() === 'brusasekuritas' || username?.toLowerCase() === 'bursasekuritas' || user?.email?.startsWith('dewanggamiliarder')) && (
+              {(username?.toLowerCase() === 'dewanggamiliarder' || 
+                username?.toLowerCase() === 'brusasekuritas' || 
+                username?.toLowerCase() === 'bursasekuritas' || 
+                (displayName && displayName.toLowerCase().includes('brusa')) ||
+                isDewanggaUser) && (
                 <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#1D9BF0] fill-current inline-block shrink-0" aria-label="Verified">
                   <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.67-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.34 2.19c-1.39-.46-2.9-.2-3.91.81s-1.27 2.52-.81 3.91c-1.31.67-2.19 1.91-2.19 3.34s.88 2.67 2.19 3.34c-.46 1.39-.2 2.9.81 3.91s2.52 1.27 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.67-.88 3.34-2.19c1.39.46 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z" fill="#1D9BF0"/>
                   <polygon points="9.5,14.8 6.7,12 7.7,11 9.5,12.8 14.8,7.5 15.8,8.5" fill="#FFFFFF"/>
                 </svg>
               )}
             </div>
+            <span className="text-[11px] text-gray-400 font-medium">@{username}</span>
 
             {/* Audience Dropdown Button */}
             <div className="relative mt-1">
               <button 
                 onClick={() => setShowAudienceMenu(!showAudienceMenu)}
-                className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-gray-200 bg-white hover:bg-gray-50 text-[11px] font-medium text-gray-600 shadow-2xs transition-colors"
+                className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-gray-200 bg-white hover:bg-gray-50 text-[11px] font-medium text-gray-600 shadow-2xs transition-colors cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5 text-gray-400" />
                 <span>{audience}</span>
@@ -252,7 +343,7 @@ export function CreatePostPage({
                         setShowAudienceMenu(false);
                       }}
                       className={cn(
-                        "w-full px-3 py-2 text-left flex items-start gap-2.5 hover:bg-gray-50 transition-colors",
+                        "w-full px-3 py-2 text-left flex items-start gap-2.5 hover:bg-gray-50 transition-colors cursor-pointer",
                         audience === item.label && "bg-green-50/50"
                       )}
                     >
@@ -279,8 +370,8 @@ export function CreatePostPage({
           ref={textareaRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Tulis ide kamu di sini..."
-          rows={7}
+          placeholder="Tulis ide trading, analisis saham, atau kripto di sini... Ketik $ untuk simbol (cth: $BBCA)"
+          rows={6}
           className="w-full bg-transparent text-[15px] text-gray-900 placeholder:text-gray-400 outline-none resize-none leading-relaxed border-none p-0 focus:ring-0"
         />
 
@@ -297,7 +388,7 @@ export function CreatePostPage({
               <span>{sentiment === 'BULLISH' ? 'Bullish (Beli/Optimis)' : 'Bearish (Jual/Pesimis)'}</span>
               <button 
                 onClick={() => setSentiment(null)}
-                className="ml-1 hover:bg-black/10 rounded-full p-0.5"
+                className="ml-1 hover:bg-black/10 rounded-full p-0.5 cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -305,13 +396,13 @@ export function CreatePostPage({
           </div>
         )}
 
-        {/* Attached Image Preview - Preserves User's Natural Image Dimensions */}
+        {/* Attached Image Preview */}
         {attachedImage && (
           <div className="relative mb-4 rounded-2xl overflow-hidden border border-gray-200 bg-gray-50/50 shadow-xs">
             <img 
               src={attachedImage} 
               alt="Attachment" 
-              className="w-full h-auto max-h-[500px] object-contain rounded-2xl mx-auto block" 
+              className="w-full h-auto max-h-[420px] object-contain rounded-2xl mx-auto block" 
             />
             <button 
               onClick={() => setAttachedImage(null)}
@@ -332,7 +423,7 @@ export function CreatePostPage({
               </span>
               <button 
                 onClick={() => setShowPoll(false)}
-                className="text-gray-400 hover:text-gray-600"
+                className="text-gray-400 hover:text-gray-600 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -356,7 +447,7 @@ export function CreatePostPage({
                 <button
                   type="button"
                   onClick={() => setPollOptions([...pollOptions, ''])}
-                  className="text-xs text-[#00B26A] font-semibold flex items-center gap-1 mt-1 hover:underline"
+                  className="text-xs text-[#00B26A] font-semibold flex items-center gap-1 mt-1 hover:underline cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Tambah Pilihan
                 </button>
@@ -370,7 +461,7 @@ export function CreatePostPage({
           <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-xl">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[12px] font-bold text-gray-700">Pilih Trading GIF</span>
-              <button onClick={() => setShowGifPicker(false)} className="text-gray-400 hover:text-gray-600">
+              <button onClick={() => setShowGifPicker(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -399,7 +490,7 @@ export function CreatePostPage({
           <div className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-xl">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[12px] font-bold text-gray-700">Tentukan Target Sentimen Ide</span>
-              <button onClick={() => setShowSentimentPicker(false)} className="text-gray-400 hover:text-gray-600">
+              <button onClick={() => setShowSentimentPicker(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -410,7 +501,7 @@ export function CreatePostPage({
                   setShowSentimentPicker(false);
                 }}
                 className={cn(
-                  "p-2.5 rounded-lg border flex items-center justify-center gap-2 font-bold text-xs transition-all",
+                  "p-2.5 rounded-lg border flex items-center justify-center gap-2 font-bold text-xs transition-all cursor-pointer",
                   sentiment === 'BULLISH' 
                     ? "bg-emerald-50 border-emerald-400 text-[#00B26A]" 
                     : "bg-white border-gray-200 text-gray-700 hover:bg-emerald-50/50"
@@ -424,7 +515,7 @@ export function CreatePostPage({
                   setShowSentimentPicker(false);
                 }}
                 className={cn(
-                  "p-2.5 rounded-lg border flex items-center justify-center gap-2 font-bold text-xs transition-all",
+                  "p-2.5 rounded-lg border flex items-center justify-center gap-2 font-bold text-xs transition-all cursor-pointer",
                   sentiment === 'BEARISH' 
                     ? "bg-rose-50 border-rose-400 text-[#e11d48]" 
                     : "bg-white border-gray-200 text-gray-700 hover:bg-rose-50/50"
@@ -437,69 +528,91 @@ export function CreatePostPage({
         )}
       </div>
 
-      {/* FOOTER TOOLBAR (Matching the uploaded Stockbit screenshot icons) */}
-      <footer className="h-14 border-t border-gray-100 bg-white flex items-center justify-end px-5 gap-5 shrink-0">
-        {/* 1. Target / Bullish-Bearish sentiment icon */}
-        <button 
-          onClick={() => setShowSentimentPicker(!showSentimentPicker)}
-          title="Target / Sentimen"
-          className={cn(
-            "p-2 rounded-full transition-colors hover:bg-gray-100",
-            sentiment ? "text-[#00B26A]" : "text-gray-400 hover:text-gray-700"
-          )}
-        >
-          <Target className="w-5 h-5 stroke-[1.75]" />
-        </button>
+      {/* POPULAR CASHTAGS QUICK CHIPS (SCROLLABLE BAR) */}
+      <div className="px-3 py-2 bg-gray-50/80 border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+        <span className="text-[11px] font-bold text-gray-400 flex items-center gap-1 mr-1 shrink-0">
+          <Hash className="w-3 h-3 text-[#00B26A]" /> Ticker:
+        </span>
+        {POPULAR_TICKERS.map((ticker) => (
+          <button
+            key={ticker}
+            type="button"
+            onClick={() => insertTicker(ticker)}
+            className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 hover:border-[#00B26A] hover:bg-emerald-50/50 text-[11px] font-bold text-gray-700 hover:text-[#00B26A] transition-all shrink-0 active:scale-95 cursor-pointer shadow-2xs"
+          >
+            ${ticker}
+          </button>
+        ))}
+      </div>
 
-        {/* 2. Poll / Chart icon */}
-        <button 
-          onClick={() => setShowPoll(!showPoll)}
-          title="Polling Komunitas"
-          className={cn(
-            "p-2 rounded-full transition-colors hover:bg-gray-100",
-            showPoll ? "text-[#00B26A]" : "text-gray-400 hover:text-gray-700"
-          )}
-        >
-          <BarChart2 className="w-5 h-5 stroke-[1.75]" />
-        </button>
+      {/* FOOTER TOOLBAR */}
+      <footer className="h-14 border-t border-gray-100 bg-white flex items-center justify-between px-4 shrink-0">
+        {/* Left: Quick Simbol / Cashtag Shortcut */}
+        <div className="flex items-center gap-2">
+          <button 
+            onClick={() => {
+              const sym = prompt('Masukkan Kode Saham/Kripto (contoh: BBCA, BTC, GOTO):');
+              if (sym) {
+                insertTicker(sym.toUpperCase().replace(/^\$/, ''));
+              }
+            }}
+            title="Tambah Simbol Saham/Kripto ($)"
+            className="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <span>$ Saham/Kripto</span>
+          </button>
+        </div>
 
-        {/* 3. GIF button */}
-        <button 
-          onClick={() => setShowGifPicker(!showGifPicker)}
-          title="Pilih GIF"
-          className={cn(
-            "px-1.5 py-0.5 rounded border border-gray-300 text-[11px] font-black tracking-wide transition-colors",
-            showGifPicker ? "border-[#00B26A] text-[#00B26A]" : "text-gray-400 hover:text-gray-700 hover:border-gray-400"
-          )}
-        >
-          GIF
-        </button>
+        {/* Right Action Icons */}
+        <div className="flex items-center gap-3">
+          {/* 1. Target / Bullish-Bearish sentiment icon */}
+          <button 
+            onClick={() => setShowSentimentPicker(!showSentimentPicker)}
+            title="Target / Sentimen"
+            className={cn(
+              "p-2 rounded-full transition-colors hover:bg-gray-100 cursor-pointer",
+              sentiment ? "text-[#00B26A] bg-emerald-50" : "text-gray-500 hover:text-gray-800"
+            )}
+          >
+            <Target className="w-5 h-5 stroke-[1.75]" />
+          </button>
 
-        {/* 4. Paperclip / Attachment icon */}
-        <button 
-          onClick={() => {
-            const sym = prompt('Masukkan Kode Saham/Kripto (contoh: BBCA, BTC, GOTO):');
-            if (sym) {
-              setText(prev => `${prev} $${sym.toUpperCase().trim()} `);
-            }
-          }}
-          title="Lampirkan Simbol Saham/Kripto ($)"
-          className="p-2 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-        >
-          <Paperclip className="w-5 h-5 stroke-[1.75]" />
-        </button>
+          {/* 2. Poll icon */}
+          <button 
+            onClick={() => setShowPoll(!showPoll)}
+            title="Polling Komunitas"
+            className={cn(
+              "p-2 rounded-full transition-colors hover:bg-gray-100 cursor-pointer",
+              showPoll ? "text-[#00B26A] bg-emerald-50" : "text-gray-500 hover:text-gray-800"
+            )}
+          >
+            <BarChart2 className="w-5 h-5 stroke-[1.75]" />
+          </button>
 
-        {/* 5. Image / Gallery icon */}
-        <button 
-          onClick={() => fileInputRef.current?.click()}
-          title="Unggah Foto/Gambar"
-          className={cn(
-            "p-2 rounded-full transition-colors hover:bg-gray-100",
-            attachedImage ? "text-[#00B26A]" : "text-gray-400 hover:text-gray-700"
-          )}
-        >
-          <ImageIcon className="w-5 h-5 stroke-[1.75]" />
-        </button>
+          {/* 3. GIF button */}
+          <button 
+            onClick={() => setShowGifPicker(!showGifPicker)}
+            title="Pilih GIF"
+            className={cn(
+              "px-2 py-0.5 rounded border text-[11px] font-black tracking-wide transition-colors cursor-pointer",
+              showGifPicker ? "border-[#00B26A] text-[#00B26A] bg-emerald-50" : "border-gray-300 text-gray-600 hover:text-gray-900 hover:border-gray-400"
+            )}
+          >
+            GIF
+          </button>
+
+          {/* 4. Image / Gallery icon */}
+          <button 
+            onClick={() => fileInputRef.current?.click()}
+            title="Unggah Foto/Gambar"
+            className={cn(
+              "p-2 rounded-full transition-colors hover:bg-gray-100 cursor-pointer",
+              attachedImage ? "text-[#00B26A] bg-emerald-50" : "text-gray-500 hover:text-gray-800"
+            )}
+          >
+            <ImageIcon className="w-5 h-5 stroke-[1.75]" />
+          </button>
+        </div>
       </footer>
     </div>
   );

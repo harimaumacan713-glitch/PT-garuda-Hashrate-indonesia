@@ -1,70 +1,97 @@
-import React, { useState } from 'react';
-import { Activity } from 'lucide-react';
-import { auth, googleProvider, db } from '../lib/firebase';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
-import { ref, get, set } from 'firebase/database';
-import { cn } from '../lib/utils';
+import React, { useState, useEffect } from 'react';
+import { Eye, EyeOff, AlertCircle, ArrowLeft } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 
 interface WelcomePageProps {
   onLogin: () => void;
 }
 
+const CAROUSEL_SLIDES = [
+  {
+    title: 'Beli Saham di Stockbit Aja',
+    subtitle: 'Swipe. Order. Done. Semudah itu.\nTanpa harus baca manual.'
+  },
+  {
+    title: 'Fitur Charting Kelas Dunia',
+    subtitle: 'Analisis teknikal lengkap dengan ratusan indikator\ndan gambar grafik interaktif real-time.'
+  },
+  {
+    title: 'Komunitas Stream & Diskusi Saham',
+    subtitle: 'Temukan ide trading, analisis $BBCA, dan insight\nbersama ribuan investor terverifikasi.'
+  },
+  {
+    title: 'Buka Rekening RDN 100% Online',
+    subtitle: 'Proses kilat tanpa kirim dokumen fisik,\naman, terpercaya, dan bebas ribet.'
+  },
+  {
+    title: 'Pantau IHSG & Portofolio Real-time',
+    subtitle: 'Tracking gain/loss, dividen, dan antrian order\nsecara live detik demi detik.'
+  },
+  {
+    title: 'Riset Fundamental & Financials Lengkap',
+    subtitle: 'Akses laporan keuangan, rasio PE/PBV,\nhingga aksi korporasi emiten terlengkap.'
+  },
+  {
+    title: 'Order Otomatis & Smart Trading',
+    subtitle: 'Pasang Auto Order, Stop Loss, dan Take Profit\nuntuk mengamankan profit Anda 24/7.'
+  }
+];
+
 export function WelcomePage({ onLogin }: WelcomePageProps) {
+  const { 
+    loginWithEmail, 
+    registerWithEmail, 
+    loginWithGoogle 
+  } = useAuth();
+
   const [view, setView] = useState<'welcome' | 'login' | 'register'>('welcome');
+  const [currentSlide, setCurrentSlide] = useState(0);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const formatAuthError = (err: any) => {
-    const msg = err.message || '';
-    if (msg.includes('auth/unauthorized-domain')) {
-      return 'Domain aplikasi ini belum diotorisasi di Firebase Console untuk Google Sign-In. Silakan gunakan Masuk / Daftar dengan Email & Password di bawah ini.';
-    }
-    if (msg.includes('auth/email-already-in-use')) return 'Email ini sudah terdaftar. Silakan masuk.';
-    if (msg.includes('auth/invalid-email')) return 'Format email tidak valid.';
-    if (msg.includes('auth/weak-password')) return 'Password terlalu lemah, minimal 6 karakter.';
-    if (msg.includes('auth/wrong-password') || msg.includes('auth/user-not-found') || msg.includes('auth/invalid-credential')) {
-      return 'Email atau password salah.';
-    }
-    return msg || 'Gagal melakukan autentikasi';
-  };
+  // Auto rotate carousel gently
+  useEffect(() => {
+    if (view !== 'welcome') return;
+    const interval = setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % CAROUSEL_SLIDES.length);
+    }, 4500);
+    return () => clearInterval(interval);
+  }, [view]);
 
-  const ensureUserInitialState = async (uid: string, userDisplayName?: string | null) => {
-    try {
-      const balanceRef = ref(db, `users/${uid}/balance`);
-      const balSnap = await get(balanceRef);
-      if (!balSnap.exists()) {
-        await set(balanceRef, 0);
-        await set(ref(db, `wallets/${uid}/balance`), 0);
-      }
-      
-      const profileRef = ref(db, `users/${uid}/profileData`);
-      const profSnap = await get(profileRef);
-      if (!profSnap.exists()) {
-        const isDewangga = email.toLowerCase().includes('dewanggamiliarder');
-        const name = isDewangga ? 'Brusa Sekuritas' : (userDisplayName || email.split('@')[0] || 'Investor');
-        const usr = isDewangga ? 'BrusaSekuritas' : (name.toLowerCase().replace(/\s+/g, '') + Math.floor(100 + Math.random() * 900));
-        await set(profileRef, {
-          displayName: name,
-          username: usr,
-          website: '',
-          biography: 'Official Brusa Sekuritas Account',
-          gender: 'Laki-laki',
-          createdAt: Date.now()
-        });
-      }
-    } catch (e) {
-      console.error('Error initializing user state in database:', e);
+  const formatAuthError = (err: any) => {
+    const msg = String(err?.message || '');
+    const code = String(err?.code || '');
+    
+    if (code.includes('popup-closed-by-user') || msg.includes('popup-closed-by-user')) {
+      return 'Jendela login Google ditutup sebelum selesai.';
     }
+    if (code.includes('email-already-in-use') || msg.includes('email-already-in-use')) {
+      return 'Email ini sudah terdaftar. Silakan masukkan password Anda untuk masuk.';
+    }
+    if (code.includes('invalid-email') || msg.includes('invalid-email')) {
+      return 'Format alamat email tidak valid.';
+    }
+    if (code.includes('weak-password') || msg.includes('weak-password')) {
+      return 'Password terlalu singkat, minimal 6 karakter.';
+    }
+    if (code.includes('wrong-password') || code.includes('user-not-found') || code.includes('invalid-credential') || msg.includes('invalid-credential')) {
+      return 'Email atau password belum sesuai. Periksa kembali data akun Anda.';
+    }
+    return msg || 'Gagal melakukan autentikasi. Silakan coba kembali.';
   };
 
   const handleEmailLogin = async () => {
+    if (!email.trim() || !password) {
+      setError('Harap masukkan email dan kata sandi.');
+      return;
+    }
     try {
       setLoading(true);
       setError('');
-      const cred = await signInWithEmailAndPassword(auth, email, password);
-      await ensureUserInitialState(cred.user.uid, cred.user.displayName);
+      await loginWithEmail(email.trim(), password);
       onLogin();
     } catch (err: any) {
       setError(formatAuthError(err));
@@ -74,14 +101,18 @@ export function WelcomePage({ onLogin }: WelcomePageProps) {
   };
 
   const handleEmailRegister = async () => {
+    if (!email.trim() || !password) {
+      setError('Harap masukkan email dan kata sandi.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Kata sandi minimal 6 karakter.');
+      return;
+    }
     try {
       setLoading(true);
       setError('');
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      // Explicitly set initial balance to 0 for new user
-      await set(ref(db, `users/${cred.user.uid}/balance`), 0);
-      await set(ref(db, `wallets/${cred.user.uid}/balance`), 0);
-      await ensureUserInitialState(cred.user.uid, cred.user.displayName);
+      await registerWithEmail(email.trim(), password);
       onLogin();
     } catch (err: any) {
       setError(formatAuthError(err));
@@ -94,8 +125,7 @@ export function WelcomePage({ onLogin }: WelcomePageProps) {
     try {
       setLoading(true);
       setError('');
-      const cred = await signInWithPopup(auth, googleProvider);
-      await ensureUserInitialState(cred.user.uid, cred.user.displayName);
+      await loginWithGoogle();
       onLogin();
     } catch (err: any) {
       setError(formatAuthError(err));
@@ -104,225 +134,322 @@ export function WelcomePage({ onLogin }: WelcomePageProps) {
     }
   };
 
-  if (view === 'login') {
+  // ==========================================
+  // VIEW: LOGIN / REGISTER FORM
+  // ==========================================
+  if (view === 'login' || view === 'register') {
+    const isLogin = view === 'login';
     return (
-      <div className="flex flex-col h-full bg-white px-6 pt-12 pb-6">
-        <div className="flex items-center gap-2 mb-10">
-          <button 
-            onClick={() => setView('welcome')}
-            className="text-gray-500 hover:text-gray-900 font-medium"
-          >
-            ← Kembali
-          </button>
-        </div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">
-          Masuk ke Akun Anda
-        </h1>
-        <p className="text-sm text-gray-500 mb-8">
-          Silakan masukkan detail Anda di bawah ini
-        </p>
-
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="nama@email.com"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="••••••••"
-            />
-          </div>
-        </div>
-
-        {error && (
-          <p className="mt-4 text-sm text-red-500">{error}</p>
-        )}
-
-        <button
-          onClick={handleEmailLogin}
-          disabled={loading || !email || !password}
-          className="mt-8 w-full bg-primary text-white font-semibold py-3.5 rounded-lg disabled:opacity-50 hover:bg-primary/90 transition-colors"
-        >
-          {loading ? 'Memproses...' : 'Masuk'}
-        </button>
-      </div>
-    );
-  }
-
-  if (view === 'register') {
-    return (
-      <div className="flex flex-col h-full bg-white px-6 pt-12 pb-6 overflow-y-auto no-scrollbar">
-        <div className="flex items-center gap-2 mb-8">
+      <div className="flex flex-col h-full bg-white px-6 pt-8 pb-6 overflow-y-auto no-scrollbar animate-in fade-in duration-200">
+        {/* Top Header */}
+        <div className="flex items-center justify-between mb-6">
           <button 
             onClick={() => {
               setError('');
               setView('welcome');
             }}
-            className="text-gray-500 hover:text-gray-900 font-medium text-sm"
+            className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 font-semibold text-sm transition-colors cursor-pointer p-1 -ml-1"
           >
-            ← Kembali
+            <ArrowLeft className="w-5 h-5" />
+            <span>Kembali</span>
           </button>
+          
+          {/* Brand Logo in header */}
+          <div className="flex items-center">
+            <span className="text-[17px] font-black tracking-tight text-gray-900">Stock</span>
+            <span className="text-[17px] font-black tracking-tight text-[#00B26A]">bit</span>
+            <div className="ml-0.5 flex flex-col gap-0.5 mb-1.5">
+              <div className="flex gap-0.5">
+                <span className="w-1 h-1 bg-[#00B26A] rounded-2xs"></span>
+                <span className="w-1 h-1 bg-[#9333EA] rounded-2xs"></span>
+              </div>
+              <div className="flex gap-0.5">
+                <span className="w-1 h-1 bg-[#3B82F6] rounded-2xs"></span>
+                <span className="w-1 h-1 bg-[#F59E0B] rounded-2xs"></span>
+              </div>
+            </div>
+          </div>
         </div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">
-          Daftar Akun Baru
+
+        <h1 className="text-2xl font-bold text-gray-900 mb-1 tracking-tight">
+          {isLogin ? 'Masuk ke Akun' : 'Daftar Akun Baru'}
         </h1>
-        <p className="text-sm text-gray-500 mb-6">
-          Buat akun baru untuk mulai berinvestasi.
+        <p className="text-xs text-gray-500 mb-6 leading-relaxed">
+          {isLogin 
+            ? 'Masuk menggunakan akun Google atau email Anda.' 
+            : 'Daftar menggunakan akun Google atau email Anda untuk mulai berinvestasi.'}
         </p>
 
-        <div className="space-y-4 mb-4">
+        {/* Primary Action: Google Sign In */}
+        <button
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          className="w-full bg-white border-2 border-gray-200 hover:border-gray-300 text-gray-800 font-bold py-3.5 rounded-xl flex items-center justify-center gap-3 hover:bg-gray-50 active:scale-[0.99] transition-all shadow-xs disabled:opacity-50 text-[13px] mb-5 cursor-pointer"
+        >
+          <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+          </svg>
+          <span>{isLogin ? 'Masuk dengan Akun Google' : 'Daftar dengan Akun Google'}</span>
+        </button>
+
+        <div className="relative flex py-2 items-center mb-5">
+          <div className="flex-grow border-t border-gray-200"></div>
+          <span className="flex-shrink mx-3 text-gray-400 text-[11px] font-semibold uppercase tracking-wider">
+            atau gunakan email
+          </span>
+          <div className="flex-grow border-t border-gray-200"></div>
+        </div>
+
+        {/* Input Fields */}
+        <div className="space-y-3.5 mb-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Email</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary text-sm"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#00B26A] text-sm bg-gray-50/50 focus:bg-white transition-colors"
               placeholder="nama@email.com"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-bold text-gray-700">Kata Sandi</label>
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="text-[11px] text-gray-500 hover:text-gray-800 flex items-center gap-1 cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{showPassword ? 'Sembunyikan' : 'Lihat'}</span>
+              </button>
+            </div>
             <input
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary text-sm"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#00B26A] text-sm bg-gray-50/50 focus:bg-white transition-colors"
               placeholder="Minimal 6 karakter"
             />
           </div>
         </div>
 
         {error && (
-          <p className="mb-4 text-xs font-semibold text-red-500 bg-red-50 p-3 rounded-lg">{error}</p>
+          <div className="mb-4 text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 p-3 rounded-xl flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="leading-relaxed">{error}</div>
+          </div>
         )}
 
         <button
-          onClick={handleEmailRegister}
-          disabled={loading || !email || !password}
-          className="w-full bg-primary text-white font-semibold py-3.5 rounded-lg disabled:opacity-50 hover:bg-primary/90 transition-colors text-sm mb-4 shadow-sm"
+          onClick={isLogin ? handleEmailLogin : handleEmailRegister}
+          disabled={loading || !email.trim() || !password}
+          className="w-full bg-[#00B26A] text-white font-bold py-3.5 rounded-xl disabled:opacity-50 hover:bg-[#009659] active:scale-[0.99] transition-all text-sm shadow-md mb-4 cursor-pointer"
         >
-          {loading ? 'Memproses...' : 'Daftar Akun'}
+          {loading ? 'Memproses...' : isLogin ? 'Masuk' : 'Daftar Akun'}
         </button>
 
-        <div className="relative flex py-2 items-center mb-4">
-          <div className="flex-grow border-t border-gray-200"></div>
-          <span className="flex-shrink mx-4 text-gray-400 text-xs font-medium">atau</span>
-          <div className="flex-grow border-t border-gray-200"></div>
+        <div className="text-center mt-auto pb-4">
+          <button
+            onClick={() => {
+              setError('');
+              setView(isLogin ? 'register' : 'login');
+            }}
+            className="text-xs text-gray-600 hover:text-[#00B26A] transition-colors cursor-pointer"
+          >
+            {isLogin ? (
+              <span>Belum punya akun? <strong className="text-[#00B26A] font-bold">Daftar di sini</strong></span>
+            ) : (
+              <span>Sudah punya akun? <strong className="text-[#00B26A] font-bold">Masuk di sini</strong></span>
+            )}
+          </button>
         </div>
-
-        <button
-          onClick={handleGoogleSignIn}
-          disabled={loading}
-          className="w-full bg-white border border-gray-300 text-gray-700 font-semibold py-3.5 rounded-lg flex items-center justify-center gap-3 hover:bg-gray-50 transition-colors shadow-sm disabled:opacity-50 text-sm"
-        >
-          <svg className="w-5 h-5" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-          </svg>
-          {loading ? 'Memproses...' : 'Daftar dengan Google'}
-        </button>
       </div>
     );
   }
 
+  // ==========================================
+  // VIEW: WELCOME / LANDING PAGE (EXACT AS SCREENSHOT)
+  // ==========================================
   return (
-    <div className="flex flex-col h-full bg-white relative overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between px-6 py-6 pt-12 z-10">
-        <div className="flex items-center gap-2">
-          <img src="/logo.jpg" alt="P-Stock Sekuritas" className="w-8 h-8 rounded object-cover shadow-sm" />
-          <span className="font-bold text-lg tracking-tight text-gray-900">P-Stock Sekuritas</span>
+    <div className="flex flex-col h-full bg-white select-none justify-between overflow-hidden relative">
+      {/* TOP HEADER: Stockbit Logo & Indonesian Language Toggle Pill */}
+      <header className="flex items-center justify-between px-6 pt-8 pb-2 shrink-0 z-20">
+        {/* Stockbit Logo */}
+        <div className="flex items-center cursor-default">
+          <div className="relative flex items-center">
+            <span className="text-[22px] font-black tracking-tight text-[#111827]">
+              Stockbit
+            </span>
+            {/* Pixel / Bar Mark Icon next to Logo */}
+            <div className="ml-1 -mt-2 flex flex-col gap-[2px]">
+              <div className="flex gap-[2px]">
+                <div className="w-[4px] h-[4px] bg-[#00B26A] rounded-[1px]"></div>
+                <div className="w-[4px] h-[4px] bg-[#9333EA] rounded-[1px]"></div>
+              </div>
+              <div className="flex gap-[2px]">
+                <div className="w-[4px] h-[4px] bg-[#2563EB] rounded-[1px]"></div>
+                <div className="w-[4px] h-[4px] bg-[#F59E0B] rounded-[1px]"></div>
+              </div>
+            </div>
+          </div>
         </div>
-        {/* Indonesian flag mock */}
-        <div className="flex items-center justify-center bg-gray-100 rounded-full w-12 h-6 border border-gray-200">
-           <div className="w-4 h-4 rounded-full overflow-hidden flex flex-col">
-              <div className="bg-red-500 flex-1"></div>
-              <div className="bg-white flex-1"></div>
-           </div>
+
+        {/* Indonesian Flag Language Selector Pill */}
+        <div className="flex items-center justify-start bg-white border border-gray-200/90 rounded-full w-[46px] h-[26px] p-[2.5px] shadow-2xs">
+          <div className="w-[20px] h-[20px] rounded-full overflow-hidden border border-gray-200 shadow-2xs flex flex-col shrink-0">
+            <div className="bg-[#E53E3E] h-1/2 w-full"></div>
+            <div className="bg-white h-1/2 w-full"></div>
+          </div>
         </div>
+      </header>
+
+      {/* CENTERPIECE: Stockbit Smartphone Vector Art & Floating Line-Art Icons */}
+      <div className="flex-1 flex flex-col items-center justify-center px-4 relative my-auto">
+        <div className="relative w-full max-w-[320px] h-[290px] flex items-center justify-center">
+          {/* Mint Pastel Backdrop Circle */}
+          <div className="absolute w-[240px] h-[240px] rounded-full bg-[#E6FBF3] -z-10 transition-transform duration-700"></div>
+
+          {/* Floating Line-Art Graphics Around Phone */}
+          {/* 1. Left Circle 'o' */}
+          <div className="absolute left-10 top-14 w-2.5 h-2.5 rounded-full border-[1.75px] border-[#1F2937]/90"></div>
+
+          {/* 2. Left Hollow Candlestick / Bar */}
+          <div className="absolute left-6 top-24 w-3.5 h-10 border-[2px] border-[#1F2937]/90 rounded-[2px] transform -rotate-6"></div>
+
+          {/* 3. Left Purple Plus '+' */}
+          <div className="absolute left-4 bottom-24 text-[#9333EA] text-base font-black select-none">+</div>
+
+          {/* 4. Left Big Sparkling Mint Star */}
+          <svg className="absolute left-6 bottom-14 w-7 h-7 text-[#00B26A] fill-current" viewBox="0 0 24 24">
+            <path d="M12 0 C12 6.6 17.4 12 24 12 C17.4 12 12 17.4 12 24 C12 17.4 6.6 12 0 12 C6.6 12 12 0 12 0 Z" />
+          </svg>
+
+          {/* 5. Left Small Sparkle Star */}
+          <svg className="absolute left-10 bottom-8 w-4 h-4 text-[#34D399] fill-current" viewBox="0 0 24 24">
+            <path d="M12 0 C12 6.6 17.4 12 24 12 C17.4 12 12 17.4 12 24 C12 17.4 6.6 12 0 12 C6.6 12 12 0 12 0 Z" />
+          </svg>
+
+          {/* 6. Right Dual Hollow Candlestick Bars */}
+          <div className="absolute right-7 top-14 flex items-end gap-1.5 transform rotate-6">
+            <div className="w-3.5 h-12 border-[2px] border-[#1F2937]/90 rounded-[2px]"></div>
+            <div className="w-3.5 h-8 border-[2px] border-[#1F2937]/90 rounded-[2px]"></div>
+          </div>
+
+          {/* 7. Right Mint Sparkle Star */}
+          <svg className="absolute right-9 top-32 w-5 h-5 text-[#00B26A] fill-current" viewBox="0 0 24 24">
+            <path d="M12 0 C12 6.6 17.4 12 24 12 C17.4 12 12 17.4 12 24 C12 17.4 6.6 12 0 12 C6.6 12 12 0 12 0 Z" />
+          </svg>
+
+          {/* 8. Right Circle 'o' */}
+          <div className="absolute right-9 bottom-28 w-2.5 h-2.5 rounded-full border-[1.75px] border-[#1F2937]/90"></div>
+
+          {/* 9. Right Sparkling Star */}
+          <svg className="absolute right-7 bottom-16 w-5 h-5 text-[#00B26A] fill-current" viewBox="0 0 24 24">
+            <path d="M12 0 C12 6.6 17.4 12 24 12 C17.4 12 12 17.4 12 24 C12 17.4 6.6 12 0 12 C6.6 12 12 0 12 0 Z" />
+          </svg>
+
+          {/* Center Smartphone Graphic */}
+          <div className="relative w-[158px] h-[215px] bg-white border-[2.75px] border-[#1F2937] rounded-[22px] shadow-xs flex flex-col items-center pt-3 pb-3 px-3 z-10 overflow-hidden">
+            {/* Top Speaker / Notch Pill */}
+            <div className="w-12 h-[5px] bg-[#1F2937] rounded-full mb-3 shrink-0"></div>
+
+            {/* Inside Screen Graphic Content */}
+            <div className="w-full flex-1 flex flex-col justify-between relative">
+              {/* Pastel Mint Circle */}
+              <div className="w-7 h-7 rounded-full bg-[#D1FAE5] mt-1 ml-1"></div>
+
+              {/* Purple Chart Line Vector */}
+              <svg 
+                className="w-full h-16 my-auto overflow-visible" 
+                viewBox="0 0 130 60" 
+                fill="none"
+              >
+                <path 
+                  d="M 5,42 L 18,33 L 28,34 L 56,34 L 66,44 L 80,18 L 94,30 L 112,6" 
+                  stroke="#7E57C2" 
+                  strokeWidth="2.5" 
+                  strokeLinecap="round" 
+                  strokeLinejoin="round" 
+                />
+              </svg>
+
+              {/* Green "Beli" Button */}
+              <button 
+                type="button"
+                className="w-full bg-[#00B26A] hover:bg-[#009659] text-white font-bold text-[13px] py-2 rounded-lg text-center shadow-2xs transition-colors cursor-pointer select-none"
+              >
+                Beli
+              </button>
+            </div>
+          </div>
+
+          {/* Under-phone Horizontal Baseline */}
+          <div className="absolute -bottom-1 left-4 right-4 flex items-center justify-center">
+            <div className="w-[90%] h-[2.5px] bg-[#1F2937] rounded-full"></div>
+          </div>
+        </div>
+
+        {/* Base Divider Platform Line below illustration (matching screenshot) */}
+        <div className="w-[88%] max-w-[340px] h-[2.5px] bg-[#1F2937] rounded-full mt-4"></div>
       </div>
 
-      {/* Illustration Area */}
-      <div className="flex-1 flex flex-col items-center justify-center px-8 relative mt-10">
-        <div className="relative w-64 h-80 flex items-center justify-center">
-          {/* Decorative shapes behind */}
-          <div className="absolute inset-0 bg-[#e6fcf2] rounded-[40px] transform -rotate-6 scale-110 opacity-70"></div>
-          
-          {/* Phone mock */}
-          <div className="relative bg-white w-48 h-80 rounded-[30px] border-4 border-gray-800 shadow-xl flex flex-col items-center pt-4 z-10">
-             <div className="w-16 h-1.5 bg-gray-800 rounded-full mb-10"></div>
-             {/* Chart visual inside phone */}
-             <div className="w-10 h-10 bg-[#e6fcf2] rounded-full self-start ml-4 mb-16"></div>
-             
-             <svg width="120" height="50" viewBox="0 0 120 50" className="mb-8 absolute top-36">
-               <path d="M0,45 L15,25 L25,30 L45,25 L65,25 L75,35 L90,15 L105,35" fill="none" stroke="#6366f1" strokeWidth="2.5" strokeLinejoin="round"/>
-             </svg>
+      {/* TEXT CONTENT & SLIDER DOTS */}
+      <div className="px-6 text-center shrink-0 mb-4">
+        {/* Slide Title */}
+        <h2 className="text-[19px] sm:text-[21px] font-bold text-[#111827] mb-2 tracking-tight transition-all duration-300">
+          {CAROUSEL_SLIDES[currentSlide].title}
+        </h2>
 
-             <div className="mt-auto mb-6 bg-primary w-32 h-10 rounded-lg flex items-center justify-center text-white font-bold text-sm">
-               Beli
-             </div>
-          </div>
-          
-          {/* Floating elements */}
-          <div className="absolute top-10 left-0 w-3 h-8 border-2 border-gray-800 rounded-sm transform -rotate-12"></div>
-          <div className="absolute top-20 right-0 w-6 h-16 border-2 border-gray-800 rounded-sm transform rotate-12"></div>
-          <div className="absolute bottom-20 left-4 text-primary">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-          </div>
-          <div className="absolute top-40 right-4 text-primary">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-          </div>
-        </div>
-      </div>
-
-      {/* Text Content */}
-      <div className="px-8 text-center mt-12 mb-8">
-        <h2 className="text-2xl font-bold text-gray-900 mb-3">Beli Saham di P-Stock Sekuritas Aja</h2>
-        <p className="text-[13px] text-gray-500 leading-relaxed max-w-[240px] mx-auto">
-          Swipe. Order. Done. Semudah itu.
-          Tanpa harus baca manual.
+        {/* Slide Subtitle */}
+        <p className="text-[12px] sm:text-[13px] text-gray-500 font-normal leading-relaxed whitespace-pre-line min-h-[38px] transition-all duration-300">
+          {CAROUSEL_SLIDES[currentSlide].subtitle}
         </p>
 
-        {/* Carousel Dots */}
-        <div className="flex justify-center gap-1.5 mt-8">
-          <div className="w-6 h-1.5 bg-primary rounded-full"></div>
-          <div className="w-1.5 h-1.5 bg-gray-200 rounded-full"></div>
-          <div className="w-1.5 h-1.5 bg-gray-200 rounded-full"></div>
-          <div className="w-1.5 h-1.5 bg-gray-200 rounded-full"></div>
-          <div className="w-1.5 h-1.5 bg-gray-200 rounded-full"></div>
-          <div className="w-1.5 h-1.5 bg-gray-200 rounded-full"></div>
+        {/* Pagination Dots (matching 7 horizontal dots from screenshot) */}
+        <div className="flex items-center justify-center gap-1.5 mt-4">
+          {CAROUSEL_SLIDES.map((_, idx) => (
+            <button
+              key={idx}
+              onClick={() => setCurrentSlide(idx)}
+              aria-label={`Slide ${idx + 1}`}
+              className={`transition-all duration-300 rounded-full cursor-pointer ${
+                currentSlide === idx 
+                  ? 'w-5 h-1.5 bg-[#00B26A]' 
+                  : 'w-1.5 h-1.5 bg-gray-300 hover:bg-gray-400'
+              }`}
+            />
+          ))}
         </div>
       </div>
 
-      {/* Buttons */}
-      <div className="px-6 pb-10 flex flex-col gap-4">
-        <button 
-          onClick={() => setView('register')}
-          className="w-full bg-primary text-white font-bold py-3.5 rounded-lg text-sm shadow-sm hover:bg-primary/90 transition-colors"
+      {/* BOTTOM ACTION BUTTONS: Daftar (Green Fill) & Masuk (Green Text) */}
+      <footer className="px-6 pb-10 pt-2 flex flex-col gap-3 shrink-0">
+        {/* Primary Action: Daftar */}
+        <button
+          onClick={() => {
+            setError('');
+            setView('register');
+          }}
+          className="w-full bg-[#00B26A] hover:bg-[#009e5e] active:bg-[#008f54] text-white font-bold text-[14px] py-3.5 rounded-xl shadow-xs transition-all active:scale-[0.99] cursor-pointer"
         >
           Daftar
         </button>
-        <button 
-          onClick={() => setView('login')}
-          className="w-full text-primary font-bold py-3.5 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+
+        {/* Secondary Action: Masuk */}
+        <button
+          onClick={() => {
+            setError('');
+            setView('login');
+          }}
+          className="w-full text-[#00B26A] hover:text-[#009e5e] active:text-[#008f54] font-bold text-[14px] py-2 transition-colors cursor-pointer text-center"
         >
           Masuk
         </button>
-      </div>
+      </footer>
     </div>
   );
 }

@@ -1,14 +1,9 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { 
-  initializeAuth, 
   getAuth, 
-  GoogleAuthProvider, 
-  indexedDBLocalPersistence, 
-  browserLocalPersistence, 
-  browserSessionPersistence, 
-  inMemoryPersistence 
+  GoogleAuthProvider 
 } from "firebase/auth";
-import { getDatabase, goOnline, goOffline } from "firebase/database";
+import { getDatabase, goOnline } from "firebase/database";
 
 const firebaseConfig = {
   apiKey: "AIzaSyC_BCg9v3GWguBcNXEwr8JCW1Z0nNgcoGU",
@@ -21,23 +16,8 @@ const firebaseConfig = {
   measurementId: "G-7P8BVLWXP5"
 };
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-
-// Initialize Auth with multi-tier fallback persistence (IndexedDB -> LocalStorage -> SessionStorage -> Memory)
-let authInstance;
-try {
-  if (typeof window !== 'undefined') {
-    authInstance = initializeAuth(app, {
-      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence]
-    });
-  } else {
-    authInstance = getAuth(app);
-  }
-} catch {
-  authInstance = getAuth(app);
-}
-
-export const auth = authInstance;
+export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const auth = getAuth(app);
 export const db = getDatabase(app);
 export const googleProvider = new GoogleAuthProvider();
 
@@ -67,7 +47,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       msg.includes('QuotaExceededError')
     ) {
       event.preventDefault();
-      console.warn('[Storage/Database] Caught benign backgrounding or closing connection event.');
+      console.warn('[Storage/Database] Handled backgrounding or closing connection event gracefully.');
     }
   });
 
