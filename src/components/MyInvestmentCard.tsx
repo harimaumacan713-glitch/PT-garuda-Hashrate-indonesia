@@ -47,7 +47,9 @@ export function MyInvestmentCard({
 
   const effectivePrice = typeof currentPrice === 'number' && currentPrice > 0 ? currentPrice : (avgPrice || 0);
   const marketValue = effectiveQty * effectivePrice;
-  const costBasis = totalCost && totalCost > 0 ? totalCost : (effectiveQty * (avgPrice || 0));
+  const costBasis = (assetType === 'stock_id')
+    ? (totalCost && totalCost > 0 ? totalCost : effectiveQty * (avgPrice || 0))
+    : (effectiveQty * (avgPrice || 0));
   const pnl = marketValue - costBasis;
   const pnlPct = costBasis > 0 ? (pnl / costBasis) * 100 : 0;
   const isGain = pnl >= 0;

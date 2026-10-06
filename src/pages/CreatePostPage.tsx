@@ -6,9 +6,10 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { ref, push, set, get } from 'firebase/database';
 import { UserProfileAvatar } from '../components/UserProfileAvatar';
+import { getLocalProfile, setLocalProfile } from '../lib/profileManager';
 
 interface CreatePostPageProps {
   onClose: () => void;
@@ -18,7 +19,7 @@ interface CreatePostPageProps {
 }
 
 const POPULAR_TICKERS = [
-  'BBCA', 'BBRI', 'BMRI', 'BBNI', 'TLKM', 'ASII', 'GOTO', 'AMMN', 'BREN', 'UNTR', 'ICBP', 'BTC', 'ETH'
+  'BBCA', 'BBRI', 'BMRI', 'BBNI', 'TLKM', 'ASII', 'GOTO', 'AMMN', 'BREN', 'UNTR', 'ICBP', 'ROTI', 'JAYA', 'BTC', 'ETH'
 ];
 
 export function CreatePostPage({ 
@@ -44,10 +45,12 @@ export function CreatePostPage({
 
   const defaultDisplayName = isDewanggaUser ? 'Brusa Sekuritas' : (user?.displayName || (user?.email ? user.email.split('@')[0] : 'Investor'));
   const defaultUsername = isDewanggaUser ? 'BrusaSekuritas' : (user?.email ? user.email.split('@')[0] : 'investor_user');
-  const [username, setUsername] = useState(defaultUsername);
-  const [displayName, setDisplayName] = useState(defaultDisplayName);
-  const [avatarId, setAvatarId] = useState('cat_glasses');
-  const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(null);
+  
+  const cachedProf = getLocalProfile(activeUid);
+  const [username, setUsername] = useState(() => cachedProf?.username || defaultUsername);
+  const [displayName, setDisplayName] = useState(() => cachedProf?.displayName || defaultDisplayName);
+  const [avatarId, setAvatarId] = useState(() => cachedProf?.avatarId || 'avatar_1');
+  const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(() => cachedProf?.photoUrl || null);
   const [avatarUrl, setAvatarUrl] = useState(`https://api.dicebear.com/7.x/bottts/svg?seed=${defaultUsername}&backgroundColor=b6e3f4`);
 
   // Attachments state
@@ -63,12 +66,31 @@ export function CreatePostPage({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Sync profile changes from other components
+  useEffect(() => {
+    const handleProfileChange = (e: any) => {
+      if (e.detail?.uid === activeUid && e.detail?.profile) {
+        const p = e.detail.profile;
+        if (p.avatarId) setAvatarId(p.avatarId);
+        if (p.photoUrl !== undefined) setCustomPhotoUrl(p.photoUrl);
+        if (p.username) setUsername(p.username);
+        if (p.displayName) setDisplayName(p.displayName);
+      }
+    };
+    window.addEventListener('garuda_profile_changed' as any, handleProfileChange);
+    return () => {
+      window.removeEventListener('garuda_profile_changed' as any, handleProfileChange);
+    };
+  }, [activeUid]);
+
   // Fetch profile details
   useEffect(() => {
+    if (!activeUid || activeUid === 'demo_user' || !auth.currentUser) return;
     const profileRef = ref(db, `users/${activeUid}/profileData`);
     get(profileRef).then((snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.val();
+        setLocalProfile(activeUid, data);
         if (data.username) setUsername(data.username);
         if (data.displayName) setDisplayName(data.displayName);
         if (data.avatarId) setAvatarId(data.avatarId);
@@ -76,7 +98,9 @@ export function CreatePostPage({
         else if (data.customPhotoUrl) setCustomPhotoUrl(data.customPhotoUrl);
         if (data.avatarUrl) setAvatarUrl(data.avatarUrl);
       }
-    }).catch(console.error);
+    }).catch((err) => {
+      console.warn('[CreatePostPage] get profile notice:', err.message);
+    });
 
     if (textareaRef.current) {
       textareaRef.current.focus();
@@ -185,14 +209,19 @@ export function CreatePostPage({
       // Extract cashtags ($BBCA, $BTC, etc.)
       const extractedTags = (cleanText.match(/\$[A-Za-z0-9]+/g) || []).map(t => t.toUpperCase());
 
+      const finalAuthor = (username || defaultUsername).replace(/^@+/, '');
+      const finalDisplayName = displayName || defaultDisplayName;
+      const finalAvatarId = avatarId || 'avatar_1';
+      const finalPhotoUrl = customPhotoUrl || null;
+
       const postData = {
         id: postId,
-        author: username || defaultUsername,
-        authorName: displayName || defaultDisplayName,
+        author: finalAuthor,
+        authorName: finalDisplayName,
         authorUid: activeUid,
-        avatar: customPhotoUrl || avatarUrl || `https://api.dicebear.com/7.x/bottts/svg?seed=${username || defaultUsername}&backgroundColor=b6e3f4`,
-        avatarId: avatarId || 'cat_glasses',
-        photoUrl: customPhotoUrl || null,
+        avatar: finalPhotoUrl || null,
+        avatarId: finalAvatarId,
+        photoUrl: finalPhotoUrl,
         isVerified: isDewangga,
         text: cleanText,
         tags: extractedTags.length > 0 ? extractedTags : null,
@@ -221,7 +250,14 @@ export function CreatePostPage({
         console.warn('Local storage cache warning:', e);
       }
 
-      // 2. Save to Firebase Realtime Database
+      // 2. Dispatch cross-component event so StreamPage & ProfilePage update immediately
+      try {
+        window.dispatchEvent(
+          new CustomEvent('garuda_post_created', { detail: { post: postData } })
+        );
+      } catch {}
+
+      // 3. Save to Firebase Realtime Database
       try {
         const postsRef = ref(db, `posts/${postId}`);
         await set(postsRef, postData);
@@ -229,7 +265,7 @@ export function CreatePostPage({
         console.warn('Firebase RTDB post sync note (cached locally):', fbErr);
       }
 
-      // 3. Trigger callback for immediate UI update
+      // 4. Trigger callback for immediate UI update
       if (onPostCreated) {
         onPostCreated(postData);
       }

@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { ref, onValue, set, runTransaction, push, serverTimestamp } from 'firebase/database';
 import { ALL_GLOBAL_ASSETS, getAssetName } from '../lib/assetsData';
 import { AssetLogo } from '../components/AssetLogo';
@@ -15,23 +15,37 @@ import {
   AssetType,
   MarketStatusInfo
 } from '../engines';
+import { getLocalBalance, setLocalBalance, addLocalTransaction } from '../lib/depositManager';
+import { saveOrAccumulatePosition, recordOrder, PositionItem, OrderItem } from '../lib/portfolioManager';
+import { StockbitFastOrderView } from '../components/StockbitFastOrderView';
 
 interface BuyOrderPageProps {
   symbol?: string;
   onBack: () => void;
   onOrderSuccess?: () => void;
+  initialMode?: 'fast' | 'limit';
 }
 
-export function BuyOrderPage({ symbol = 'BBCA', onBack, onOrderSuccess }: BuyOrderPageProps) {
+export function BuyOrderPage({ 
+  symbol = 'BBCA', 
+  onBack, 
+  onOrderSuccess,
+  initialMode 
+}: BuyOrderPageProps) {
   const { user } = useAuth();
   const activeUid = user?.uid || 'demo_user';
-  const [tradingBalance, setTradingBalance] = useState<number>(0);
+  const [tradingBalance, setTradingBalance] = useState<number>(() => getLocalBalance(activeUid));
   
   // Normalize symbol and detect engine
   const rawSymbol = symbol.endsWith('USDT') ? symbol : `${symbol}USDT`;
   const baseSymbol = symbol.replace('USDT', '').toUpperCase();
   const assetMeta = detectAssetType(symbol);
   const assetType: AssetType = assetMeta.assetType;
+
+  // Mode: 'fast' or 'limit' (defaults to fast for IDX stocks as requested)
+  const [orderMode, setOrderMode] = useState<'fast' | 'limit'>(() => {
+    return initialMode || (assetType === 'stock_id' ? 'fast' : 'limit');
+  });
   const engine = getAssetEngine(assetType);
   const matchedAsset = ALL_GLOBAL_ASSETS.find(a => a.symbol === symbol || a.symbol === baseSymbol || a.symbol === `${baseSymbol}USDT`);
   const initialBasePrice = matchedAsset?.basePrice || (assetType === 'stock_id' ? 3080 : (assetType === 'crypto' ? 64000 : 225));
@@ -100,18 +114,44 @@ export function BuyOrderPage({ symbol = 'BBCA', onBack, onOrderSuccess }: BuyOrd
   // Modal Flow state: 'form' | 'preview' | 'success'
   const [step, setStep] = useState<'form' | 'preview' | 'success'>('form');
 
+  // Listen to local balance changes
+  useEffect(() => {
+    const handleBal = (e: any) => {
+      if (e.detail?.uid === activeUid && typeof e.detail?.balance === 'number') {
+        setTradingBalance(e.detail.balance);
+      }
+    };
+    window.addEventListener('garuda_balance_changed' as any, handleBal);
+    return () => {
+      window.removeEventListener('garuda_balance_changed' as any, handleBal);
+    };
+  }, [activeUid]);
+
   // Fetch real-time user balance
   useEffect(() => {
+    if (!activeUid || activeUid === 'demo_user' || !auth.currentUser) {
+      return;
+    }
     const balanceRef = ref(db, `users/${activeUid}/balance`);
-    const unsub = onValue(balanceRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const val = snapshot.val();
-        setTradingBalance(typeof val === 'number' ? val : (Number(val) || 0));
-      } else {
-        setTradingBalance(50000000); // 50M default simulation
+    const unsub = onValue(
+      balanceRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const val = snapshot.val();
+          const numVal = typeof val === 'number' ? val : (Number(val) || 0);
+          setTradingBalance(numVal);
+          setLocalBalance(activeUid, numVal);
+        }
+      },
+      (err) => {
+        console.warn('[BuyOrderPage] balanceRef notice:', err.message);
       }
-    });
-    return () => unsub();
+    );
+    return () => {
+      try {
+        unsub();
+      } catch {}
+    };
   }, [activeUid]);
 
   // Real-time market data feed per Engine
@@ -307,22 +347,36 @@ export function BuyOrderPage({ symbol = 'BBCA', onBack, onOrderSuccess }: BuyOrd
     setStep('preview');
   };
 
-  // Confirm Order Execution into Firebase
+  // Confirm Order Execution into Local Storage and Firebase
   const handleConfirmOrder = async () => {
     try {
-      const userBalanceRef = ref(db, `users/${activeUid}/balance`);
-      
-      // Deduct balance atomically
-      await runTransaction(userBalanceRef, (currentBalance) => {
-        const b = typeof currentBalance === 'number' ? currentBalance : (Number(currentBalance) || 0);
-        return Math.max(0, b - orderCalculation.netTotalIdr);
+      // 1. Deduct balance locally immediately
+      const newBal = Math.max(0, tradingBalance - orderCalculation.netTotalIdr);
+      setTradingBalance(newBal);
+      setLocalBalance(activeUid, newBal);
+
+      // 2. Record transaction locally
+      const uniqueTxId = `tx_buy_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      addLocalTransaction(activeUid, {
+        transactionId: uniqueTxId,
+        type: 'buy',
+        asset: baseSymbol,
+        stockName: assetName,
+        assetType: engine.assetType,
+        market: engine.market,
+        price: price,
+        lot: engine.assetType === 'stock_id' ? lot : null,
+        quantity: orderCalculation.quantity,
+        amount: orderCalculation.netTotalIdr,
+        fee: orderCalculation.feeAmountIdr,
+        currency: engine.currency,
+        timestamp: Date.now()
       });
 
-      // 1. Save to orders collection with explicit engine attributes
-      const ordersRef = ref(db, `users/${activeUid}/orders`);
-      const newOrderRef = push(ordersRef);
-      await set(newOrderRef, {
-        orderId: newOrderRef.key,
+      // 3. Record order in portfolioManager
+      const uniqueOrderId = `ord_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      const orderRecord: OrderItem = {
+        orderId: uniqueOrderId,
         symbol: baseSymbol,
         stockName: assetName,
         assetType: engine.assetType,
@@ -340,63 +394,71 @@ export function BuyOrderPage({ symbol = 'BBCA', onBack, onOrderSuccess }: BuyOrd
         totalCost: orderCalculation.netTotalIdr,
         status: 'FILLED',
         tradingSession: marketStatus.session,
-        createdAt: serverTimestamp()
-      });
+        createdAt: Date.now()
+      };
+      await recordOrder(activeUid, orderRecord);
 
-      // 2. Save / Update positions collection with decoupled structure
-      const positionRef = ref(db, `users/${activeUid}/positions/${baseSymbol}`);
-      await runTransaction(positionRef, (currentPos) => {
-        if (!currentPos) {
-          return {
-            symbol: baseSymbol,
-            stockName: assetName,
-            assetType: engine.assetType,
-            market: engine.market,
-            currency: engine.currency,
-            lot: engine.assetType === 'stock_id' ? lot : null,
-            lotSize: engine.assetType === 'stock_id' ? 100 : null,
-            quantity: orderCalculation.quantity,
-            avgPrice: price,
-            totalCost: orderCalculation.netTotalIdr,
-            updatedAt: Date.now()
-          };
+      // 4. Save / Accumulate position with instant reactive persistence
+      const positionRecord: PositionItem = {
+        symbol: baseSymbol,
+        stockName: assetName,
+        assetType: engine.assetType,
+        market: engine.market,
+        currency: engine.currency,
+        lot: engine.assetType === 'stock_id' ? lot : null,
+        lotSize: engine.assetType === 'stock_id' ? 100 : null,
+        quantity: orderCalculation.quantity,
+        avgPrice: price,
+        totalCost: orderCalculation.netTotalIdr,
+        updatedAt: Date.now()
+      };
+      await saveOrAccumulatePosition(activeUid, positionRecord);
+
+      // 5. If Firebase RTDB authenticated, also sync user balance and order
+      if (auth.currentUser && auth.currentUser.uid === activeUid) {
+        try {
+          const userBalanceRef = ref(db, `users/${activeUid}/balance`);
+          await runTransaction(userBalanceRef, (currentBalance) => {
+            const b = typeof currentBalance === 'number' ? currentBalance : (Number(currentBalance) || 0);
+            return Math.max(0, b - orderCalculation.netTotalIdr);
+          }).catch(() => {});
+        } catch (fbErr: any) {
+          console.warn('[BuyOrderPage] RTDB balance sync notice:', fbErr?.message || fbErr);
         }
-
-        const existingQty = typeof currentPos.quantity === 'number' ? currentPos.quantity : (currentPos.lot ? currentPos.lot * 100 : 0);
-        const existingCost = currentPos.totalCost || (existingQty * (currentPos.avgPrice || price));
-        const newQty = existingQty + orderCalculation.quantity;
-        const newCost = existingCost + orderCalculation.netTotalIdr;
-        const newAvg = newQty > 0 ? (newCost / newQty) : price;
-
-        return {
-          ...currentPos,
-          symbol: baseSymbol,
-          stockName: assetName,
-          assetType: engine.assetType,
-          market: engine.market,
-          currency: engine.currency,
-          lot: engine.assetType === 'stock_id' ? Math.floor(newQty / 100) : null,
-          lotSize: engine.assetType === 'stock_id' ? 100 : null,
-          quantity: newQty,
-          avgPrice: newAvg,
-          totalCost: newCost,
-          updatedAt: Date.now()
-        };
-      });
+      }
 
       setStep('success');
     } catch (err) {
+      console.error('[BuyOrderPage] Error executing order:', err);
       setValidationError('Gagal mengeksekusi order. Silakan coba kembali.');
     }
   };
 
+  if (orderMode === 'fast') {
+    return (
+      <StockbitFastOrderView
+        symbol={symbol}
+        onBack={onBack}
+        onSwitchToLimitOrder={() => setOrderMode('limit')}
+      />
+    );
+  }
+
   return (
     <div className="w-full min-h-screen bg-gray-50 flex flex-col justify-between text-gray-900 pb-20 select-none">
       {/* HEADER BAR */}
-      <div className="sticky top-0 z-30 bg-white border-b border-gray-100 px-4 py-3 flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-3">
+      <div className="sticky top-0 z-30 bg-white border-b border-gray-100 px-4 py-2.5 flex items-center justify-between shadow-xs">
+        <div className="flex items-center gap-2.5">
           <button 
-            onClick={onBack}
+            onClick={() => {
+              if (step === 'success') {
+                if (typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent('garuda_navigate_tab', { detail: { tab: 'portfolio' } }));
+                }
+                if (onOrderSuccess) onOrderSuccess();
+              }
+              onBack();
+            }}
             className="p-1 -ml-1 text-gray-600 hover:text-gray-900 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-6 h-6" />
@@ -416,22 +478,41 @@ export function BuyOrderPage({ symbol = 'BBCA', onBack, onOrderSuccess }: BuyOrd
                   {engine.market}
                 </span>
               </div>
-              <p className="text-[11px] text-gray-500 font-medium truncate max-w-[180px]">
+              <p className="text-[11px] text-gray-500 font-medium truncate max-w-[130px] sm:max-w-[180px]">
                 {assetName}
               </p>
             </div>
           </div>
         </div>
 
-        {/* MARKET SESSION STATUS PILL */}
-        <div className={cn(
-          "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-bold border",
-          marketStatus.isOpen 
-            ? "bg-emerald-50 text-[#00B26A] border-emerald-200" 
-            : "bg-gray-100 text-gray-600 border-gray-200"
-        )}>
-          <span className={cn("w-2 h-2 rounded-full", marketStatus.isOpen ? "bg-[#00B26A] animate-pulse" : "bg-gray-400")} />
-          <span>{marketStatus.label}</span>
+        {/* RIGHT SIDE: FAST ORDER / LIMIT ORDER TOGGLE PILLS */}
+        <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-lg">
+            <button
+              onClick={() => setOrderMode('limit')}
+              className="px-2.5 py-1 text-xs font-bold rounded-md bg-white text-gray-900 shadow-2xs transition-all"
+            >
+              Limit Order
+            </button>
+            <button
+              onClick={() => setOrderMode('fast')}
+              className="flex items-center gap-0.5 px-2.5 py-1 text-xs font-medium text-gray-600 hover:text-gray-900 rounded-md transition-all"
+            >
+              <span>Fast Order</span>
+              <ChevronDown className="w-3.5 h-3.5 stroke-[2]" />
+            </button>
+          </div>
+
+          {/* MARKET SESSION STATUS PILL */}
+          <div className={cn(
+            "hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-bold border",
+            marketStatus.isOpen 
+              ? "bg-emerald-50 text-[#00B26A] border-emerald-200" 
+              : "bg-gray-100 text-gray-600 border-gray-200"
+          )}>
+            <span className={cn("w-2 h-2 rounded-full", marketStatus.isOpen ? "bg-[#00B26A] animate-pulse" : "bg-gray-400")} />
+            <span>{marketStatus.label}</span>
+          </div>
         </div>
       </div>
 
@@ -868,6 +949,9 @@ export function BuyOrderPage({ symbol = 'BBCA', onBack, onOrderSuccess }: BuyOrd
 
           <button
             onClick={() => {
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('garuda_navigate_tab', { detail: { tab: 'portfolio' } }));
+              }
               if (onOrderSuccess) onOrderSuccess();
               onBack();
             }}

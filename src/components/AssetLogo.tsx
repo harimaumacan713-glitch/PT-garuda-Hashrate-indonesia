@@ -23,8 +23,8 @@ export function AssetLogo({
     setHasError(false);
   }, [symbol]);
 
+  const cleanSymbol = (symbol || '').toUpperCase().replace('USDT', '').trim();
   const logoUrl = getAssetLogo(symbol);
-  const cleanSymbol = (symbol || '').toUpperCase().replace('USDT', '');
   const brandColor = getAssetBrandColor(cleanSymbol);
 
   const sizeClasses = {
@@ -52,7 +52,7 @@ export function AssetLogo({
           referrerPolicy="no-referrer"
           loading="eager"
           className={cn(
-            "w-full h-full object-cover transition-transform",
+            "w-full h-full object-contain p-0.5 transition-transform",
             imgClassName
           )}
           onError={() => setHasError(true)}

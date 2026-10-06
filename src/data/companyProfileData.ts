@@ -281,6 +281,117 @@ export const COMPANY_PROFILES_DATA: Record<string, CompanyProfile> = {
     lastUpdatedSubsidiaries: 'Q2 2026'
   },
 
+  // ROTI (PT Nippon Indosari Corpindo Tbk - Sari Roti)
+  'ROTI': {
+    symbol: 'ROTI',
+    companyName: 'Nippon Indosari Corpindo Tbk',
+    about: 'PT Nippon Indosari Corpindo Tbk adalah produsen roti massal terbesar dan pelopor industri roti modern di Indonesia dengan merek legendaris "Sari Roti" dan kue "Sari Kue". Perusahaan mengoperasikan 14 pabrik berteknologi tinggi di lokasi-lokasi strategis di Indonesia untuk mendistribusikan produk segar setiap hari ke puluhan ribu titik penjualan modern maupun tradisional.',
+    sector: 'Barang Konsumen Primer',
+    subSector: 'Makanan Olahan & Roti',
+    address: 'Kawasan Industri MM2100, Jl. Selayar Blok A No. 9, Desa Mekarwangi, Cikarang Barat, Bekasi 17530',
+    npwp: '01.737.954.6-413.000',
+    phone: '(021) 898 44933',
+    fax: '(021) 898 44955',
+    email: 'investor.relations@sariroti.com',
+    website: 'http://www.sariroti.com',
+    ipoDate: '28 Jun 2010',
+    ipoPrice: 1275,
+    ipoShares: '6.18 B',
+    ipoAmount: 'Rp 193.8 B',
+    freeFloat: '23.85%',
+    underwriters: ['PT OSK Nusadana Securities Indonesia'],
+    bap: 'PT Raya Saham Registra',
+    lastUpdatedShareholders: '31 Jul 26',
+    shareholders: [
+      { name: 'PT INDOROR TUNGGAL PERKASA', sharesDisplay: '1.59 B', percentage: 25.77, isLink: true },
+      { name: 'DEMETER INDO INVESTMENT PTE. LTD. (KKR)', sharesDisplay: '1.37 B', percentage: 22.16, isLink: true },
+      { name: 'BONVESTS HOLDINGS LIMITED', sharesDisplay: '748.2 M', percentage: 12.10, isLink: true },
+      { name: 'PASCO SHIKISHIMA CORPORATION', sharesDisplay: '525.0 M', percentage: 8.50, isLink: true },
+      { name: 'MASYARAKAT (PUBLIC)', sharesDisplay: '1.95 B', percentage: 31.47, isLink: false }
+    ],
+    directorShareholders: [
+      { name: 'WENDY YAP', badge: 'D', position: 'Presiden Direktur & CEO', shares: '55.20 M', sharesPct: 0.89 },
+      { name: 'ARLINA SOFYAN', badge: 'D', position: 'Direktur', shares: '4.80 M', sharesPct: 0.08 }
+    ],
+    beneficiaryOwners: [
+      'KELUARGA YAP (WENDY YAP)',
+      'KKR & CO. INC.'
+    ],
+    shareholderCountHistory: [
+      { date: '31 Jul 2026', count: 18450, change: 320 },
+      { date: '30 Jun 2026', count: 18130, change: 210 },
+      { date: '31 May 2026', count: 17920, change: -80 }
+    ],
+    directors: [
+      { name: 'WENDY YAP', position: 'Presiden Direktur & CEO' },
+      { name: 'ARLINA SOFYAN', position: 'Direktur' },
+      { name: 'INDRAYANA', position: 'Direktur' }
+    ],
+    commissioners: [
+      { name: 'BENNY SETIAWAN SANTOSO', position: 'Presiden Komisaris' },
+      { name: 'JELITA SETIFA', position: 'Komisaris Independen' },
+      { name: 'KEMAL AZIZ STAMBOEL', position: 'Komisaris Independen' }
+    ],
+    subsidiaries: [
+      { name: 'PT Mitra NewPriangan', sector: 'Distribusi Makanan', percentage: 99.90 },
+      { name: 'All Fit & Sun Pte. Ltd.', sector: 'Investasi & Perdagangan', percentage: 100.00 }
+    ],
+    lastUpdatedSubsidiaries: 'Q2 2026'
+  },
+
+  // JAYA (PT Jaya Bakery Indonesia Tbk - Jaya Bakery Roti)
+  'JAYA': {
+    symbol: 'JAYA',
+    companyName: 'Jaya Bakery Indonesia Tbk',
+    about: 'PT Jaya Bakery Indonesia Tbk merupakan entitas produsen produk roti, bakery, pastry, cake, donat, dan kue tradisional bermerek "Jaya Bakery". Melalui komitmen terhadap kualitas bahan baku halal, higienis, dan cita rasa autentik, Jaya Bakery memasok ke ribuan outlet jaringan ritel, bakery cafe mandiri, serta melayani katering korporasi dan institusi.',
+    sector: 'Barang Konsumen Primer',
+    subSector: 'Makanan Olahan & Roti Bakery',
+    address: 'Kawasan Industri Jatake, Jl. Industri Raya Blok B No. 12, Tangerang, Banten 15138',
+    npwp: '02.482.910.4-407.000',
+    phone: '(021) 590 8820',
+    fax: '(021) 590 8825',
+    email: 'corsec@jayabakery.co.id',
+    website: 'http://www.jayabakery.co.id',
+    ipoDate: '15 Okt 2021',
+    ipoPrice: 220,
+    ipoShares: '3.75 B',
+    ipoAmount: 'Rp 165.0 B',
+    freeFloat: '32.50%',
+    underwriters: ['PT Sucor Sekuritas', 'PT Shinhan Sekuritas Indonesia'],
+    bap: 'PT Sinartama Gunita',
+    lastUpdatedShareholders: '31 Jul 26',
+    shareholders: [
+      { name: 'PT JAYA BOGA MAKMUR UTAMA', sharesDisplay: '2.15 B', percentage: 57.33, isLink: true },
+      { name: 'PT KELUARGA CIPTA INOVASI', sharesDisplay: '380.0 M', percentage: 10.13, isLink: true },
+      { name: 'MASYARAKAT (PUBLIC)', sharesDisplay: '1.22 B', percentage: 32.54, isLink: false }
+    ],
+    directorShareholders: [
+      { name: 'SURYA JAYA KUSUMA', badge: 'D', position: 'Direktur Utama', shares: '24.50 M', sharesPct: 0.65 }
+    ],
+    beneficiaryOwners: [
+      'SURYA JAYA KUSUMA & KELUARGA'
+    ],
+    shareholderCountHistory: [
+      { date: '31 Jul 2026', count: 12400, change: 480 },
+      { date: '30 Jun 2026', count: 11920, change: 350 },
+      { date: '31 May 2026', count: 11570, change: 110 }
+    ],
+    directors: [
+      { name: 'SURYA JAYA KUSUMA', position: 'Direktur Utama' },
+      { name: 'MELISSA JAYA', position: 'Direktur Operasional' },
+      { name: 'RUDI HERMAWAN', position: 'Direktur Keuangan' }
+    ],
+    commissioners: [
+      { name: 'H. ACHMAD JAYA', position: 'Presiden Komisaris' },
+      { name: 'DR. IR. SUTIKNO', position: 'Komisaris Independen' }
+    ],
+    subsidiaries: [
+      { name: 'PT Jaya Distribusi Segar', sector: 'Distribusi & Logistik Dingin', percentage: 99.50 },
+      { name: 'PT Jaya Roti Nusantara', sector: 'Manufaktur Roti & Tepung', percentage: 98.80 }
+    ],
+    lastUpdatedSubsidiaries: 'Q2 2026'
+  },
+
   // 4. BBRI (PT Bank Rakyat Indonesia Tbk)
   'BBRI': {
     symbol: 'BBRI',

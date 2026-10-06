@@ -2,17 +2,24 @@ import React, { useState, useEffect } from 'react';
 import { 
   ChevronLeft, History, Headphones, Copy, Check, Info, ChevronRight, 
   X, QrCode, CheckCircle2, AlertCircle, Clock, Landmark, ArrowRight, 
-  HelpCircle, MessageSquare, PhoneCall, ShieldCheck, Sparkles, ExternalLink
+  HelpCircle, MessageSquare, PhoneCall, ShieldCheck, Sparkles, ExternalLink,
+  Lock
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { ref, onValue, set, push, serverTimestamp } from 'firebase/database';
 import { QRCodeSVG } from 'qrcode.react';
-import { creditDepositToUser } from '../lib/depositManager';
+import { 
+  creditDepositToUser, 
+  getLocalBalance, 
+  setLocalBalance, 
+  getLocalTransactions 
+} from '../lib/depositManager';
 import { 
   LOGO_JAGO, LOGO_BCA, LOGO_BRI, LOGO_BNI, LOGO_MANDIRI, 
-  LOGO_GOPAY, LOGO_SHOPEEPAY, LOGO_QRIS, LOGO_BANK_LAIN 
+  LOGO_BSI, LOGO_CIMB, LOGO_PERMATA,
+  LOGO_GOPAY, LOGO_SHOPEEPAY, LOGO_DANA, LOGO_QRIS, LOGO_BANK_LAIN 
 } from '../lib/depositLogos';
 
 interface DepositPageProps {
@@ -41,7 +48,7 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
   }, [activeUid]);
 
   const [copiedRdn, setCopiedRdn] = useState(false);
-  const [balance, setBalance] = useState<number>(0);
+  const [balance, setBalance] = useState<number>(() => getLocalBalance(activeUid));
 
   // Active sub-modals & drawers
   const [activeModal, setActiveModal] = useState<
@@ -66,9 +73,13 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
   // Bank guide tab: 'mbanking' | 'ibanking' | 'atm'
   const [guideTab, setGuideTab] = useState<'mbanking' | 'ibanking' | 'atm'>('mbanking');
 
+  // Global & Custom Deposit Nominal state
+  const [customNominal, setCustomNominal] = useState<number>(100000);
+  const [customNominalInput, setCustomNominalInput] = useState<string>('100.000');
+
   // QRIS Payment state
   const [qrisAmount, setQrisAmount] = useState<number>(100000);
-  const [qrisCustomInput, setQrisCustomInput] = useState<string>('');
+  const [qrisCustomInput, setQrisCustomInput] = useState<string>('100.000');
   const [qrisTx, setQrisTx] = useState<{
     txId: string;
     amount: number;
@@ -77,68 +88,149 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
   } | null>(null);
 
   // Bank Jago Simulation state
-  const [jagoAmount, setJagoAmount] = useState<number>(500000);
+  const [jagoAmount, setJagoAmount] = useState<number>(100000);
+  const [jagoAmountInput, setJagoAmountInput] = useState<string>('100.000');
   const [jagoBalance, setJagoBalance] = useState<number>(15000000);
   const [isProcessing, setIsProcessing] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  // Bank Guide Custom Nominal state
+  const [bankGuideAmount, setBankGuideAmount] = useState<number>(100000);
+  const [bankGuideInput, setBankGuideInput] = useState<string>('100.000');
+
+  // Wallet Guide Custom Nominal state
+  const [walletGuideAmount, setWalletGuideAmount] = useState<number>(100000);
+  const [walletGuideInput, setWalletGuideInput] = useState<string>('100.000');
+
   // Transaction history
-  const [txList, setTxList] = useState<any[]>([]);
+  const [txList, setTxList] = useState<any[]>(() => getLocalTransactions(activeUid));
+
+  // Format number to IDR string with dots (e.g. 100000 -> "100.000")
+  const formatNumberInput = (num: number) => {
+    return num > 0 ? num.toLocaleString('id-ID') : '';
+  };
+
+  // Parse raw text input to number
+  const parseNumberInput = (val: string): number => {
+    const cleanStr = val.replace(/[^0-9]/g, '');
+    return cleanStr ? parseInt(cleanStr, 10) : 0;
+  };
+
+  // Sync global nominal helper
+  const handleSetGlobalNominal = (val: number) => {
+    const valid = Math.max(0, val);
+    setCustomNominal(valid);
+    setCustomNominalInput(formatNumberInput(valid));
+    setQrisAmount(valid || 10000);
+    setQrisCustomInput(formatNumberInput(valid || 10000));
+    setJagoAmount(valid || 10000);
+    setJagoAmountInput(formatNumberInput(valid || 10000));
+    setBankGuideAmount(valid || 10000);
+    setBankGuideInput(formatNumberInput(valid || 10000));
+    setWalletGuideAmount(valid || 10000);
+    setWalletGuideInput(formatNumberInput(valid || 10000));
+  };
+
+  // Listen to local state updates
+  useEffect(() => {
+    const handleBal = (e: any) => {
+      if (e.detail?.uid === activeUid && typeof e.detail?.balance === 'number') {
+        setBalance(e.detail.balance);
+      }
+    };
+    const handleTxs = (e: any) => {
+      if (e.detail?.uid === activeUid && Array.isArray(e.detail?.transactions)) {
+        setTxList(e.detail.transactions);
+      }
+    };
+    window.addEventListener('garuda_balance_changed' as any, handleBal);
+    window.addEventListener('garuda_txs_changed' as any, handleTxs);
+    return () => {
+      window.removeEventListener('garuda_balance_changed' as any, handleBal);
+      window.removeEventListener('garuda_txs_changed' as any, handleTxs);
+    };
+  }, [activeUid]);
 
   // Listen to user balance & transaction history from Firebase
   useEffect(() => {
-    if (!activeUid) return;
+    if (!activeUid || activeUid === 'demo_user' || !auth.currentUser) return;
     const balRef = ref(db, `users/${activeUid}/balance`);
-    const unsubBal = onValue(balRef, (snap) => {
-      if (snap.exists()) {
-        const val = snap.val();
-        setBalance(typeof val === 'number' ? val : Number(val) || 0);
+    const unsubBal = onValue(
+      balRef, 
+      (snap) => {
+        if (snap.exists()) {
+          const val = snap.val();
+          const numVal = typeof val === 'number' ? val : Number(val) || 0;
+          setBalance(numVal);
+          setLocalBalance(activeUid, numVal);
+        }
+      },
+      (err) => {
+        console.warn('[DepositPage] balRef notice:', err.message);
       }
-    });
+    );
 
     const txRef = ref(db, `users/${activeUid}/transactions`);
-    const unsubTx = onValue(txRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.val();
-        const list = Object.entries(data).map(([k, v]: [string, any]) => ({
-          ...v,
-          id: v?.transactionId || k
-        }));
-        list.sort((a, b) => (b.createdAt || b.timestamp || 0) - (a.createdAt || a.timestamp || 0));
-        setTxList(list);
-      } else {
-        setTxList([]);
+    const unsubTx = onValue(
+      txRef, 
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.val();
+          const list = Object.entries(data).map(([k, v]: [string, any]) => ({
+            ...v,
+            id: v?.transactionId || k
+          }));
+          list.sort((a, b) => (b.createdAt || b.timestamp || 0) - (a.createdAt || a.timestamp || 0));
+          setTxList(list);
+        }
+      },
+      (err) => {
+        console.warn('[DepositPage] txRef notice:', err.message);
       }
-    });
+    );
 
     return () => {
-      unsubBal();
-      unsubTx();
+      try {
+        unsubBal();
+      } catch {}
+      try {
+        unsubTx();
+      } catch {}
     };
   }, [activeUid]);
 
   // Real-time listener for incoming QRIS deposit settlement
   useEffect(() => {
-    if (!qrisTx?.txId || qrisTx.status === 'completed') return;
+    if (!qrisTx?.txId || qrisTx.status === 'completed' || !auth.currentUser) return;
 
     const qrisRef = ref(db, `depositTransactions/${qrisTx.txId}`);
-    const unsub = onValue(qrisRef, async (snap) => {
-      if (snap.exists()) {
-        const data = snap.val();
-        if (data.status === 'completed' || data.status === 'sukses' || data.status === 'success') {
-          const amt = Number(data.amount) || qrisTx.amount;
-          if (!data.credited) {
-            await creditDepositToUser(activeUid, qrisTx.txId, amt, {
-              description: `Deposit QRIS Projek 2 - Rp ${amt.toLocaleString('id-ID')}`,
-              source: 'QRIS National Standard'
-            });
+    const unsub = onValue(
+      qrisRef, 
+      async (snap) => {
+        if (snap.exists()) {
+          const data = snap.val();
+          if (data.status === 'completed' || data.status === 'sukses' || data.status === 'success') {
+            const amt = Number(data.amount) || qrisTx.amount;
+            if (!data.credited) {
+              await creditDepositToUser(activeUid, qrisTx.txId, amt, {
+                description: `Deposit QRIS Projek 2 - Rp ${amt.toLocaleString('id-ID')}`,
+                source: 'QRIS National Standard'
+              });
+            }
+            setQrisTx(prev => prev ? { ...prev, status: 'completed' } : null);
           }
-          setQrisTx(prev => prev ? { ...prev, status: 'completed' } : null);
         }
+      },
+      (err) => {
+        console.warn('[DepositPage] qrisRef notice:', err.message);
       }
-    });
+    );
 
-    return () => unsub();
+    return () => {
+      try {
+        unsub();
+      } catch {}
+    };
   }, [qrisTx?.txId, qrisTx?.status, activeUid]);
 
   const handleCopyRdn = () => {
@@ -169,9 +261,9 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
         source: 'QRIS_PROJEK_2',
         status: 'pending',
         createdAt: Date.now()
-      });
-    } catch (e) {
-      console.warn('Failed to record pending QRIS tx:', e);
+      }).catch(() => {});
+    } catch {
+      // Ignored
     }
 
     setQrisTx(newTx);
@@ -198,8 +290,8 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
         setQrisTx(prev => prev ? { ...prev, status: 'completed' } : null);
         setSuccessMessage(`Deposit QRIS sebesar Rp ${qrisTx.amount.toLocaleString('id-ID')} berhasil masuk ke Saldo RDN!`);
       }
-    } catch (err) {
-      console.error('Failed to credit QRIS deposit:', err);
+    } catch {
+      // Handled gracefully
     } finally {
       setIsProcessing(false);
     }
@@ -229,8 +321,8 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
           setSuccessMessage(null);
         }, 1800);
       }
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // Handled gracefully
     } finally {
       setIsProcessing(false);
     }
@@ -272,6 +364,22 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
 
       {/* MAIN SCROLLABLE CONTENT */}
       <div className="flex-1 overflow-y-auto no-scrollbar pb-16">
+        
+        {/* MAINTENANCE NOTICE BANNER */}
+        <div className="mx-4 mt-3 mb-1 p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3 shadow-2xs">
+          <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+            <Lock className="w-4 h-4 stroke-[2.2]" />
+          </div>
+          <div className="flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold text-amber-900">Menu Deposit Dikunci Sementara</span>
+              <span className="text-[10px] bg-amber-200/80 text-amber-800 font-bold px-1.5 py-0.5 rounded">Pemeliharaan</span>
+            </div>
+            <p className="text-[11px] text-amber-700 mt-0.5 leading-snug">
+              Untuk sementara waktu, akses dan layanan transaksi deposit sedang dinonaktifkan dalam rangka pemeliharaan sistem berkala. Saldo dan fitur perdagangan saham Anda tetap aman 100%.
+            </p>
+          </div>
+        </div>
         
         {/* ======================================================== */}
         {/* SECTION 1: RDN DETAILS                                    */}
@@ -336,6 +444,98 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
         </div>
 
         {/* ======================================================== */}
+        {/* SECTION 1.5: CUSTOM NOMINAL DEPOSIT INPUT WIDGET        */}
+        {/* ======================================================== */}
+        <div className="mt-3 p-4 bg-white border-y border-gray-100">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-[14px] font-bold text-gray-900 tracking-tight">
+                  Nominal Deposit
+                </h2>
+                <span className="bg-emerald-50 text-[#00AA5B] text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-200">
+                  Kustom Sesuai Pilihan
+                </span>
+              </div>
+              <p className="text-[12px] text-gray-400 font-medium mt-0.5">
+                Ketik nominal atau pilih cepat jumlah deposit kamu
+              </p>
+            </div>
+          </div>
+
+          {/* Custom Input Field */}
+          <div className="relative mt-2">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-black text-base">
+              Rp
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={customNominalInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const num = parseNumberInput(raw);
+                setCustomNominal(num);
+                setCustomNominalInput(formatNumberInput(num));
+                setQrisAmount(num || 10000);
+                setQrisCustomInput(formatNumberInput(num || 10000));
+                setJagoAmount(num || 10000);
+                setJagoAmountInput(formatNumberInput(num || 10000));
+                setBankGuideAmount(num || 10000);
+                setBankGuideInput(formatNumberInput(num || 10000));
+                setWalletGuideAmount(num || 10000);
+                setWalletGuideInput(formatNumberInput(num || 10000));
+              }}
+              placeholder="0"
+              className="w-full pl-12 pr-16 py-3.5 bg-gray-50/80 border-2 border-emerald-100 rounded-2xl text-lg font-extrabold text-gray-900 focus:outline-none focus:border-[#00AA5B] focus:bg-white transition-all shadow-inner font-mono"
+            />
+            {customNominal > 0 && (
+              <button
+                onClick={() => handleSetGlobalNominal(0)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-200 transition-colors"
+                title="Hapus nominal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Quick Preset Nominal Chips */}
+          <div className="mt-3">
+            <p className="text-[11px] font-bold text-gray-500 mb-1.5">Pilihan Nominal Cepat:</p>
+            <div className="grid grid-cols-4 gap-1.5">
+              {[50000, 100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000].map((amt) => (
+                <button
+                  key={amt}
+                  onClick={() => handleSetGlobalNominal(amt)}
+                  className={cn(
+                    "py-2 px-1 rounded-xl text-[11px] font-bold border transition-all active:scale-95 text-center cursor-pointer",
+                    customNominal === amt
+                      ? "bg-[#00AA5B] text-white border-[#00AA5B] shadow-xs"
+                      : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-emerald-50 hover:border-emerald-200 hover:text-[#00AA5B]"
+                  )}
+                >
+                  {amt >= 1000000 ? `Rp ${amt / 1000000} Jt` : `Rp ${amt / 1000} Rb`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick Increment buttons */}
+          <div className="flex items-center gap-1.5 mt-2 overflow-x-auto no-scrollbar pb-1">
+            {[50000, 100000, 500000, 1000000].map((inc) => (
+              <button
+                key={`inc-${inc}`}
+                onClick={() => handleSetGlobalNominal((customNominal || 0) + inc)}
+                className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-[10.5px] font-bold border border-emerald-200/70 hover:bg-emerald-100 shrink-0 cursor-pointer active:scale-95 transition-all"
+              >
+                +{inc >= 1000000 ? `${inc / 1000000} Jt` : `${inc / 1000} Rb`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* ======================================================== */}
         {/* SECTION 2: BANK TRANSFER                                 */}
         {/* ======================================================== */}
         <div className="mt-3 p-4 bg-white border-y border-gray-100">
@@ -357,6 +557,9 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               feeText="Berlaku biaya transfer"
               onClick={() => {
                 setSelectedBank({ id: 'bca', name: 'BCA', logo: LOGO_BCA, code: '014', fee: 'Berlaku biaya transfer (Rp 2.500 BI-FAST / Rp 6.500 Realtime)' });
+                const targetAmt = customNominal || 100000;
+                setBankGuideAmount(targetAmt);
+                setBankGuideInput(formatNumberInput(targetAmt));
                 setActiveModal('bank_guide');
               }}
             />
@@ -369,6 +572,9 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               isFreeFee={true}
               onClick={() => {
                 setSelectedBank({ id: 'jago', name: 'Bank Jago', logo: LOGO_JAGO, code: '542', fee: 'Gratis 100%' });
+                const targetAmt = customNominal || 100000;
+                setJagoAmount(targetAmt);
+                setJagoAmountInput(formatNumberInput(targetAmt));
                 setActiveModal('jago_sim');
               }}
             />
@@ -380,6 +586,9 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               feeText="Berlaku biaya transfer"
               onClick={() => {
                 setSelectedBank({ id: 'bri', name: 'BRI', logo: LOGO_BRI, code: '002', fee: 'Berlaku biaya transfer' });
+                const targetAmt = customNominal || 100000;
+                setBankGuideAmount(targetAmt);
+                setBankGuideInput(formatNumberInput(targetAmt));
                 setActiveModal('bank_guide');
               }}
             />
@@ -391,6 +600,9 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               feeText="Berlaku biaya transfer"
               onClick={() => {
                 setSelectedBank({ id: 'bni', name: 'BNI', logo: LOGO_BNI, code: '009', fee: 'Berlaku biaya transfer' });
+                const targetAmt = customNominal || 100000;
+                setBankGuideAmount(targetAmt);
+                setBankGuideInput(formatNumberInput(targetAmt));
                 setActiveModal('bank_guide');
               }}
             />
@@ -402,17 +614,65 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               feeText="Berlaku biaya transfer"
               onClick={() => {
                 setSelectedBank({ id: 'mandiri', name: 'Mandiri', logo: LOGO_MANDIRI, code: '008', fee: 'Berlaku biaya transfer' });
+                const targetAmt = customNominal || 100000;
+                setBankGuideAmount(targetAmt);
+                setBankGuideInput(formatNumberInput(targetAmt));
                 setActiveModal('bank_guide');
               }}
             />
 
-            {/* 6. Transfer dari Bank Lain */}
+            {/* 6. BSI (Bank Syariah Indonesia) */}
+            <BankItem
+              logo={LOGO_BSI}
+              name="BSI (Bank Syariah Indonesia)"
+              feeText="Berlaku biaya transfer"
+              onClick={() => {
+                setSelectedBank({ id: 'bsi', name: 'BSI', logo: LOGO_BSI, code: '451', fee: 'Berlaku biaya transfer' });
+                const targetAmt = customNominal || 100000;
+                setBankGuideAmount(targetAmt);
+                setBankGuideInput(formatNumberInput(targetAmt));
+                setActiveModal('bank_guide');
+              }}
+            />
+
+            {/* 7. CIMB Niaga */}
+            <BankItem
+              logo={LOGO_CIMB}
+              name="CIMB Niaga"
+              feeText="Berlaku biaya transfer"
+              onClick={() => {
+                setSelectedBank({ id: 'cimb', name: 'CIMB Niaga', logo: LOGO_CIMB, code: '022', fee: 'Berlaku biaya transfer' });
+                const targetAmt = customNominal || 100000;
+                setBankGuideAmount(targetAmt);
+                setBankGuideInput(formatNumberInput(targetAmt));
+                setActiveModal('bank_guide');
+              }}
+            />
+
+            {/* 8. Bank Permata */}
+            <BankItem
+              logo={LOGO_PERMATA}
+              name="Permata Bank"
+              feeText="Berlaku biaya transfer"
+              onClick={() => {
+                setSelectedBank({ id: 'permata', name: 'Permata Bank', logo: LOGO_PERMATA, code: '013', fee: 'Berlaku biaya transfer' });
+                const targetAmt = customNominal || 100000;
+                setBankGuideAmount(targetAmt);
+                setBankGuideInput(formatNumberInput(targetAmt));
+                setActiveModal('bank_guide');
+              }}
+            />
+
+            {/* 9. Transfer dari Bank Lain */}
             <BankItem
               logo={LOGO_BANK_LAIN}
               name="Transfer dari Bank Lain"
               feeText="Berlaku biaya transfer"
               onClick={() => {
                 setSelectedBank({ id: 'other', name: 'Bank Lainnya', logo: LOGO_BANK_LAIN, code: '542', fee: 'Berlaku biaya transfer antar bank' });
+                const targetAmt = customNominal || 100000;
+                setBankGuideAmount(targetAmt);
+                setBankGuideInput(formatNumberInput(targetAmt));
                 setActiveModal('bank_guide');
               }}
             />
@@ -440,24 +700,44 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               feeText="Berlaku biaya transfer"
               onClick={() => {
                 setSelectedWallet({ id: 'gopay', name: 'GoPay', logo: LOGO_GOPAY, fee: 'Rp 2.500 via Transfer Bank Jago' });
+                const targetAmt = customNominal || 100000;
+                setWalletGuideAmount(targetAmt);
+                setWalletGuideInput(formatNumberInput(targetAmt));
                 setActiveModal('wallet_guide');
               }}
             />
 
-            {/* 2. ShopeePay */}
+            {/* 2. DANA */}
+            <BankItem
+              logo={LOGO_DANA}
+              name="DANA"
+              feeText="Berlaku biaya transfer"
+              onClick={() => {
+                setSelectedWallet({ id: 'dana', name: 'DANA', logo: LOGO_DANA, fee: 'Rp 2.500 via Kirim Saldo Bank Jago' });
+                const targetAmt = customNominal || 100000;
+                setWalletGuideAmount(targetAmt);
+                setWalletGuideInput(formatNumberInput(targetAmt));
+                setActiveModal('wallet_guide');
+              }}
+            />
+
+            {/* 3. ShopeePay */}
             <BankItem
               logo={LOGO_SHOPEEPAY}
               name="ShopeePay"
               feeText="Berlaku biaya transfer"
               onClick={() => {
                 setSelectedWallet({ id: 'shopeepay', name: 'ShopeePay', logo: LOGO_SHOPEEPAY, fee: 'Rp 2.500 via Transfer Bank' });
+                const targetAmt = customNominal || 100000;
+                setWalletGuideAmount(targetAmt);
+                setWalletGuideInput(formatNumberInput(targetAmt));
                 setActiveModal('wallet_guide');
               }}
             />
 
             {/* 3. QRIS (REPLACES OVO FOR PROJEK 2 AS REQUESTED) */}
             <div
-              onClick={() => handleOpenQRIS(100000)}
+              onClick={() => handleOpenQRIS(customNominal || 100000)}
               className="py-3.5 flex items-center justify-between hover:bg-emerald-50/40 active:bg-emerald-50 rounded-xl px-1.5 transition-colors cursor-pointer group"
             >
               <div className="flex items-center gap-3.5">
@@ -481,7 +761,12 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                   </p>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#00AA5B] group-hover:translate-x-0.5 transition-all" />
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-[#00AA5B] font-mono">
+                  Rp {(customNominal || 100000).toLocaleString('id-ID')}
+                </span>
+                <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#00AA5B] group-hover:translate-x-0.5 transition-all" />
+              </div>
             </div>
           </div>
         </div>
@@ -541,13 +826,64 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                   </div>
                   <button
                     onClick={() => { setActiveModal('none'); setSuccessMessage(null); if (onSuccess) onSuccess(); }}
-                    className="w-full py-3.5 bg-[#00AA5B] hover:bg-[#00924E] text-white font-extrabold rounded-2xl shadow-md transition-colors"
+                    className="w-full py-3.5 bg-[#00AA5B] hover:bg-[#00924E] text-white font-extrabold rounded-2xl shadow-md transition-colors cursor-pointer"
                   >
                     Selesai &amp; Cek Saldo
                   </button>
                 </div>
               ) : (
                 <>
+                  {/* Custom Nominal Input in QRIS */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[11.5px] font-bold text-gray-800">
+                        Nominal QRIS Sesuai Keinginan:
+                      </label>
+                      <span className="text-[10px] text-red-500 font-semibold font-mono">Bebas Nominal</span>
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-sm">Rp</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={qrisCustomInput}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const num = parseNumberInput(val);
+                          setQrisCustomInput(formatNumberInput(num));
+                          setQrisAmount(num);
+                          setQrisTx(prev => prev ? { ...prev, amount: num } : null);
+                        }}
+                        placeholder="0"
+                        className="w-full pl-10 pr-3 py-2 text-base font-extrabold text-gray-900 border-2 border-red-100 rounded-xl focus:outline-none focus:border-red-500 bg-red-50/20 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Preset Nominal Quick Chips */}
+                  <div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[50000, 100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000].map((amt) => (
+                        <button
+                          key={amt}
+                          onClick={() => {
+                            setQrisAmount(amt);
+                            setQrisCustomInput(formatNumberInput(amt));
+                            setQrisTx(prev => prev ? { ...prev, amount: amt } : null);
+                          }}
+                          className={cn(
+                            "py-1.5 px-1 rounded-lg text-[10.5px] font-bold border transition-all active:scale-95 text-center cursor-pointer",
+                            qrisTx.amount === amt 
+                              ? "bg-red-500 text-white border-red-500 shadow-xs" 
+                              : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                          )}
+                        >
+                          {amt >= 1000000 ? `${amt / 1000000}Jt` : `${amt / 1000}K`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   {/* QRIS Code Canvas Card */}
                   <div className="p-4 bg-white border-2 border-red-100 rounded-2xl shadow-inner text-center">
                     <div className="flex items-center justify-between border-b border-gray-100 pb-2 mb-3">
@@ -560,8 +896,8 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
 
                     <div className="inline-block p-2 bg-white rounded-xl shadow-xs border border-gray-100">
                       <QRCodeSVG
-                        value={`00020101021226590014ID.LINKAJA.WWW01189360091800000000000215${qrisTx.txId}520458125303360540${qrisTx.amount}5802ID5913DEWANGGA_RDN6007JAKARTA6304`}
-                        size={190}
+                        value={`00020101021226590014ID.LINKAJA.WWW01189360091800000000000215${qrisTx.txId}520458125303360540${qrisTx.amount || 10000}5802ID5913DEWANGGA_RDN6007JAKARTA6304`}
+                        size={180}
                         level="M"
                         includeMargin={true}
                       />
@@ -571,29 +907,8 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                       {uppercaseName} - RDN BANK JAGO
                     </p>
                     <p className="text-lg font-black text-red-600 font-mono mt-0.5">
-                      Rp {qrisTx.amount.toLocaleString('id-ID')}
+                      Rp {(qrisTx.amount || 0).toLocaleString('id-ID')}
                     </p>
-                  </div>
-
-                  {/* Preset Nominal Buttons */}
-                  <div>
-                    <label className="text-[11px] font-bold text-gray-700 block mb-1.5">Pilih Nominal Lain:</label>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {[50000, 100000, 250000, 500000, 1000000, 2500000].map((amt) => (
-                        <button
-                          key={amt}
-                          onClick={() => setQrisTx(prev => prev ? { ...prev, amount: amt } : null)}
-                          className={cn(
-                            "py-2 px-1 rounded-xl text-[11px] font-bold border transition-all active:scale-95",
-                            qrisTx.amount === amt 
-                              ? "bg-red-500 text-white border-red-500 shadow-xs" 
-                              : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
-                          )}
-                        >
-                          Rp {(amt / 1000).toLocaleString('id-ID')}K
-                        </button>
-                      ))}
-                    </div>
                   </div>
 
                   {/* Status & Petunjuk Pembayaran */}
@@ -606,21 +921,30 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                       <span>Menunggu Pembayaran Masuk</span>
                     </div>
                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                      Buka aplikasi perbankan (BCA, Mandiri, BRI, BNI, Jago) atau e-wallet (GoPay, OVO, DANA, ShopeePay) pilihanmu, lalu scan kode QR di atas. Saldo RDN akan otomatis bertambah setelah transfer berhasil.
+                      Buka aplikasi m-Banking (BCA, Mandiri, BRI, BNI, Jago) atau e-wallet (GoPay, OVO, DANA, ShopeePay), lalu scan kode QR di atas. Saldo RDN kamu akan otomatis bertambah.
                     </p>
                   </div>
 
                   {/* Actions */}
                   <div className="space-y-2 pt-1">
                     <button
+                      disabled={isProcessing || !qrisTx.amount}
+                      onClick={handleSimulateQRISPayment}
+                      className="w-full py-3 bg-[#00AA5B] hover:bg-[#00924E] text-white font-extrabold rounded-2xl shadow-xs transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-xs"
+                    >
+                      <Check className="w-4 h-4 stroke-[3]" />
+                      <span>{isProcessing ? 'Memproses QRIS...' : `Simulasikan Pembayaran QRIS (Rp ${(qrisTx.amount || 0).toLocaleString('id-ID')})`}</span>
+                    </button>
+
+                    <button
                       onClick={() => {
                         navigator.clipboard.writeText(qrisTx.amount.toString());
                         alert(`Nominal Rp ${qrisTx.amount.toLocaleString('id-ID')} berhasil disalin!`);
                       }}
-                      className="w-full py-3 bg-gray-900 hover:bg-black text-white font-extrabold rounded-2xl shadow-xs transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-xs"
+                      className="w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-xs"
                     >
-                      <Copy className="w-4 h-4" />
-                      <span>Salin Nominal Rp {qrisTx.amount.toLocaleString('id-ID')}</span>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Salin Nominal Rp {(qrisTx.amount || 0).toLocaleString('id-ID')}</span>
                     </button>
                   </div>
                 </>
@@ -663,36 +987,47 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                 </div>
                 <button
                   onClick={handleCopyRdn}
-                  className="px-2.5 py-1 bg-white border border-gray-200 rounded-lg text-[10px] font-bold text-emerald-600 hover:bg-gray-50"
+                  className="px-2.5 py-1 bg-white border border-gray-200 rounded-lg text-[10px] font-bold text-emerald-600 hover:bg-gray-50 cursor-pointer"
                 >
                   {copiedRdn ? 'Tersalin' : 'Salin'}
                 </button>
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-gray-700 block mb-1">Nominal Deposit:</label>
+                <label className="text-[11.5px] font-bold text-gray-700 block mb-1">
+                  Nominal Transfer Sesuai Keinginan:
+                </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-2.5 text-gray-400 font-bold text-sm">Rp</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-sm">Rp</span>
                   <input
-                    type="number"
-                    value={jagoAmount}
-                    onChange={(e) => setJagoAmount(Math.max(10000, Number(e.target.value)))}
-                    className="w-full pl-10 pr-3 py-2.5 text-base font-extrabold text-gray-900 border border-gray-200 rounded-xl focus:outline-none focus:border-orange-500"
+                    type="text"
+                    inputMode="numeric"
+                    value={jagoAmountInput}
+                    onChange={(e) => {
+                      const num = parseNumberInput(e.target.value);
+                      setJagoAmount(num);
+                      setJagoAmountInput(formatNumberInput(num));
+                    }}
+                    placeholder="0"
+                    className="w-full pl-10 pr-3 py-2.5 text-base font-extrabold text-gray-900 border border-gray-200 rounded-xl focus:outline-none focus:border-orange-500 font-mono"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
-                {[100000, 500000, 1000000, 2000000, 5000000, 10000000].map((amt) => (
+              <div className="grid grid-cols-4 gap-1">
+                {[50000, 100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000].map((amt) => (
                   <button
                     key={amt}
-                    onClick={() => setJagoAmount(amt)}
+                    onClick={() => {
+                      setJagoAmount(amt);
+                      setJagoAmountInput(formatNumberInput(amt));
+                    }}
                     className={cn(
-                      "py-1.5 rounded-lg text-[10px] font-bold border transition-colors",
-                      jagoAmount === amt ? "bg-orange-500 text-white border-orange-500" : "bg-gray-50 text-gray-700 border-gray-200"
+                      "py-1.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer",
+                      jagoAmount === amt ? "bg-orange-500 text-white border-orange-500" : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
                     )}
                   >
-                    Rp {(amt / 1000).toLocaleString('id-ID')}K
+                    {amt >= 1000000 ? `${amt / 1000000}Jt` : `${amt / 1000}K`}
                   </button>
                 ))}
               </div>
@@ -706,12 +1041,12 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
 
               <div className="pt-2">
                 <button
-                  disabled={isProcessing}
+                  disabled={isProcessing || !jagoAmount}
                   onClick={() => handleSimulateTransferSuccess('Bank Jago', jagoAmount)}
                   className="w-full py-3.5 bg-[#FF8D00] hover:bg-[#E67E00] text-white font-extrabold rounded-2xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Landmark className="w-4 h-4" />
-                  <span>{isProcessing ? 'Memproses Transfer...' : `Transfer Rp ${jagoAmount.toLocaleString('id-ID')} Sekarang`}</span>
+                  <span>{isProcessing ? 'Memproses Transfer...' : `Transfer Rp ${(jagoAmount || 0).toLocaleString('id-ID')} Sekarang`}</span>
                 </button>
               </div>
             </div>
@@ -737,7 +1072,7 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               </div>
               <button 
                 onClick={() => { setActiveModal('none'); setSuccessMessage(null); }}
-                className="p-1.5 text-gray-400 hover:text-gray-700 rounded-full hover:bg-gray-100"
+                className="p-1.5 text-gray-400 hover:text-gray-700 rounded-full hover:bg-gray-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -761,10 +1096,49 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                   </div>
                   <button
                     onClick={handleCopyRdn}
-                    className="px-3 py-1.5 bg-emerald-50 text-[#00AA5B] rounded-lg text-xs font-bold hover:bg-emerald-100 transition-colors"
+                    className="px-3 py-1.5 bg-emerald-50 text-[#00AA5B] rounded-lg text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer"
                   >
                     {copiedRdn ? 'Tersalin' : 'Salin No. Rek'}
                   </button>
+                </div>
+              </div>
+
+              {/* Custom Nominal Selector for Bank Guide */}
+              <div>
+                <label className="text-[11.5px] font-bold text-gray-700 block mb-1">
+                  Nominal Rencana Transfer:
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-sm">Rp</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={bankGuideInput}
+                    onChange={(e) => {
+                      const num = parseNumberInput(e.target.value);
+                      setBankGuideAmount(num);
+                      setBankGuideInput(formatNumberInput(num));
+                    }}
+                    placeholder="0"
+                    className="w-full pl-10 pr-3 py-2 text-base font-extrabold text-gray-900 border border-gray-200 rounded-xl focus:outline-none focus:border-[#00AA5B] font-mono bg-gray-50/50"
+                  />
+                </div>
+                <div className="grid grid-cols-4 gap-1 mt-1.5">
+                  {[50000, 100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000].map((amt) => (
+                    <button
+                      key={amt}
+                      onClick={() => {
+                        setBankGuideAmount(amt);
+                        setBankGuideInput(formatNumberInput(amt));
+                      }}
+                      className={cn(
+                        "py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer",
+                        bankGuideAmount === amt ? "bg-[#00AA5B] text-white border-[#00AA5B]" : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                      )}
+                    >
+                      {amt >= 1000000 ? `${amt / 1000000}Jt` : `${amt / 1000}K`}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -775,7 +1149,7 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                     key={tab}
                     onClick={() => setGuideTab(tab)}
                     className={cn(
-                      "flex-1 py-2 text-center text-xs font-bold transition-colors border-b-2",
+                      "flex-1 py-2 text-center text-xs font-bold transition-colors border-b-2 cursor-pointer",
                       guideTab === tab 
                         ? "border-[#00B26A] text-[#00B26A]" 
                         : "border-transparent text-gray-400 hover:text-gray-600"
@@ -792,7 +1166,7 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                 <li>Pilih menu <strong>Transfer</strong> &gt; <strong>Transfer Antar Bank</strong> (atau BI-FAST).</li>
                 <li>Pilih Bank Tujuan: <strong>Bank Jago (542)</strong>.</li>
                 <li>Masukkan Nomor Rekening RDN kamu: <strong className="font-mono">{rdnNumber}</strong>.</li>
-                <li>Masukkan nominal transfer yang diinginkan.</li>
+                <li>Masukkan nominal transfer: <strong className="text-emerald-700 font-mono">Rp {(bankGuideAmount || 0).toLocaleString('id-ID')}</strong> (atau nominal lain yang diinginkan).</li>
                 <li>Pastikan nama penerima tertera <strong>{uppercaseName}</strong>.</li>
                 <li>Konfirmasi transaksi dan masukkan PIN {selectedBank.name} kamu.</li>
               </ol>
@@ -806,12 +1180,12 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
 
               {/* Quick Simulation Button */}
               <button
-                disabled={isProcessing}
-                onClick={() => handleSimulateTransferSuccess(selectedBank.name, 1000000)}
+                disabled={isProcessing || !bankGuideAmount}
+                onClick={() => handleSimulateTransferSuccess(selectedBank.name, bankGuideAmount)}
                 className="w-full py-3 bg-[#00AA5B] hover:bg-[#00924E] text-white font-extrabold rounded-2xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Check className="w-4 h-4 stroke-[3]" />
-                <span>{isProcessing ? 'Memverifikasi...' : `Simulasikan Transfer Berhasil (Rp 1.000.000)`}</span>
+                <span>{isProcessing ? 'Memverifikasi...' : `Simulasikan Transfer Berhasil (Rp ${(bankGuideAmount || 0).toLocaleString('id-ID')})`}</span>
               </button>
             </div>
           </div>
@@ -836,7 +1210,7 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               </div>
               <button 
                 onClick={() => { setActiveModal('none'); setSuccessMessage(null); }}
-                className="p-1.5 text-gray-400 hover:text-gray-700 rounded-full hover:bg-gray-100"
+                className="p-1.5 text-gray-400 hover:text-gray-700 rounded-full hover:bg-gray-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -858,12 +1232,51 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                 </div>
               </div>
 
+              {/* Custom Nominal Selector for Wallet */}
+              <div>
+                <label className="text-[11.5px] font-bold text-gray-700 block mb-1">
+                  Nominal Kirim Saldo:
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-sm">Rp</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={walletGuideInput}
+                    onChange={(e) => {
+                      const num = parseNumberInput(e.target.value);
+                      setWalletGuideAmount(num);
+                      setWalletGuideInput(formatNumberInput(num));
+                    }}
+                    placeholder="0"
+                    className="w-full pl-10 pr-3 py-2 text-base font-extrabold text-gray-900 border border-gray-200 rounded-xl focus:outline-none focus:border-[#00AA5B] font-mono bg-gray-50/50"
+                  />
+                </div>
+                <div className="grid grid-cols-4 gap-1 mt-1.5">
+                  {[25000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000].map((amt) => (
+                    <button
+                      key={amt}
+                      onClick={() => {
+                        setWalletGuideAmount(amt);
+                        setWalletGuideInput(formatNumberInput(amt));
+                      }}
+                      className={cn(
+                        "py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer",
+                        walletGuideAmount === amt ? "bg-[#00AA5B] text-white border-[#00AA5B]" : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                      )}
+                    >
+                      {amt >= 1000000 ? `${amt / 1000000}Jt` : `${amt / 1000}K`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <ol className="list-decimal pl-4 space-y-2 text-gray-600 text-[11.5px] leading-relaxed">
                 <li>Buka aplikasi <strong>{selectedWallet.name}</strong>.</li>
                 <li>Pilih menu <strong>Transfer / Kirim ke Rekening Bank</strong>.</li>
                 <li>Pilih Bank Tujuan: <strong>Bank Jago</strong>.</li>
                 <li>Ketik Nomor RDN: <strong>{rdnNumber}</strong>.</li>
-                <li>Masukkan nominal yang ingin didepositkan.</li>
+                <li>Masukkan nominal yang ingin didepositkan: <strong className="text-emerald-700 font-mono">Rp {(walletGuideAmount || 0).toLocaleString('id-ID')}</strong>.</li>
                 <li>Konfirmasi pengiriman. Saldo RDN kamu akan terisi otomatis.</li>
               </ol>
 
@@ -875,11 +1288,11 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               )}
 
               <button
-                disabled={isProcessing}
-                onClick={() => handleSimulateTransferSuccess(selectedWallet.name, 250000)}
+                disabled={isProcessing || !walletGuideAmount}
+                onClick={() => handleSimulateTransferSuccess(selectedWallet.name, walletGuideAmount)}
                 className="w-full py-3 bg-[#00AA5B] hover:bg-[#00924E] text-white font-extrabold rounded-2xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>{isProcessing ? 'Memproses...' : `Simulasikan Transfer ${selectedWallet.name} (Rp 250.000)`}</span>
+                <span>{isProcessing ? 'Memproses...' : `Simulasikan Transfer ${selectedWallet.name} (Rp ${(walletGuideAmount || 0).toLocaleString('id-ID')})`}</span>
               </button>
             </div>
           </div>

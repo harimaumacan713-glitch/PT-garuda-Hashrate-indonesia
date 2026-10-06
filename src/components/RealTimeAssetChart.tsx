@@ -215,10 +215,12 @@ export const RealTimeAssetChart: React.FC<RealTimeAssetChartProps> = ({
       }
     });
 
-    const padding = (max - min) * 0.08 || min * 0.02;
+    const padding = (max - min) * 0.08 || min * 0.02 || 1;
+    const computedMin = Math.max(0, min - padding);
+    const computedMax = max + padding;
     return {
-      minVal: Math.max(0, min - padding),
-      maxVal: max + padding,
+      minVal: Number.isFinite(computedMin) ? computedMin : 0,
+      maxVal: Number.isFinite(computedMax) && computedMax > computedMin ? computedMax : computedMin + 10,
       lowestPoint: lowPt,
       highestPoint: highPt
     };
@@ -340,19 +342,23 @@ export const RealTimeAssetChart: React.FC<RealTimeAssetChartProps> = ({
                     return null;
                   }}
                 />
-                <ReferenceLine 
-                  y={prevCloseVal} 
-                  stroke="#cbd5e1" 
-                  strokeDasharray="3 3" 
-                  strokeWidth={1}
-                />
+                {chartData && chartData.length > 1 && maxVal > minVal && typeof prevCloseVal === 'number' && Number.isFinite(prevCloseVal) && !isNaN(prevCloseVal) && prevCloseVal > 0 && (
+                  <ReferenceLine 
+                    y={prevCloseVal} 
+                    stroke="#cbd5e1" 
+                    strokeDasharray="3 3" 
+                    strokeWidth={1}
+                  />
+                )}
                 {/* Live Current Price Reference Line */}
-                <ReferenceLine 
-                  y={currentVal} 
-                  stroke={mainColor} 
-                  strokeDasharray="2 2" 
-                  strokeWidth={1.2}
-                />
+                {chartData && chartData.length > 1 && maxVal > minVal && typeof currentVal === 'number' && Number.isFinite(currentVal) && !isNaN(currentVal) && currentVal > 0 && (
+                  <ReferenceLine 
+                    y={currentVal} 
+                    stroke={mainColor} 
+                    strokeDasharray="2 2" 
+                    strokeWidth={1.2}
+                  />
+                )}
                 <Area
                   type="monotone"
                   dataKey="value"
@@ -418,26 +424,55 @@ export const RealTimeAssetChart: React.FC<RealTimeAssetChartProps> = ({
                     return null;
                   }}
                 />
-                <ReferenceLine y={prevCloseVal} stroke="#cbd5e1" strokeDasharray="3 3" strokeWidth={1} />
-                <ReferenceLine y={currentVal} stroke={mainColor} strokeDasharray="2 2" strokeWidth={1.2} />
+                {chartData && chartData.length > 1 && maxVal > minVal && typeof prevCloseVal === 'number' && Number.isFinite(prevCloseVal) && !isNaN(prevCloseVal) && prevCloseVal > 0 && (
+                  <ReferenceLine y={prevCloseVal} stroke="#cbd5e1" strokeDasharray="3 3" strokeWidth={1} />
+                )}
+                {chartData && chartData.length > 1 && maxVal > minVal && typeof currentVal === 'number' && Number.isFinite(currentVal) && !isNaN(currentVal) && currentVal > 0 && (
+                  <ReferenceLine y={currentVal} stroke={mainColor} strokeDasharray="2 2" strokeWidth={1.2} />
+                )}
                 <Bar 
                   dataKey="close" 
                   fill={mainColor} 
                   isAnimationActive={false}
                   shape={(props: any) => {
-                    const { x, y, width, height, payload } = props;
-                    const isBull = payload.close >= payload.open;
-                    const candleColor = isBull ? '#00B26A' : '#e11d48';
-                    const candleWidth = Math.max(3, Math.min(width * 0.75, 10));
+                    const { x, width, payload } = props;
+                    if (!payload || typeof x !== 'number' || typeof width !== 'number' || !Number.isFinite(x) || !Number.isFinite(width) || isNaN(x) || isNaN(width)) {
+                      return null;
+                    }
+
+                    const open = typeof payload.open === 'number' && Number.isFinite(payload.open) && !isNaN(payload.open)
+                      ? payload.open 
+                      : (typeof payload.close === 'number' && Number.isFinite(payload.close) && !isNaN(payload.close) ? payload.close : 0);
+                    const close = typeof payload.close === 'number' && Number.isFinite(payload.close) && !isNaN(payload.close) ? payload.close : open;
+                    const high = typeof payload.high === 'number' && Number.isFinite(payload.high) && !isNaN(payload.high) ? payload.high : Math.max(open, close);
+                    const low = typeof payload.low === 'number' && Number.isFinite(payload.low) && !isNaN(payload.low) ? payload.low : Math.min(open, close);
+
+                    const safeMin = typeof minVal === 'number' && Number.isFinite(minVal) && !isNaN(minVal) ? minVal : 0;
+                    const safeMax = typeof maxVal === 'number' && Number.isFinite(maxVal) && !isNaN(maxVal) && maxVal > safeMin ? maxVal : safeMin + 1;
+                    const range = safeMax - safeMin || 1;
+                    const chartHeight = 200;
+
+                    const openY = chartHeight - ((open - safeMin) / range) * chartHeight;
+                    const closeY = chartHeight - ((close - safeMin) / range) * chartHeight;
+                    const highY = chartHeight - ((high - safeMin) / range) * chartHeight;
+                    const lowY = chartHeight - ((low - safeMin) / range) * chartHeight;
                     const centerX = x + width / 2;
 
-                    // Proportional coordinates for High/Low wicks
-                    const range = maxVal - minVal || 1;
-                    const chartHeight = 200;
-                    const openY = chartHeight - ((payload.open - minVal) / range) * chartHeight;
-                    const closeY = chartHeight - ((payload.close - minVal) / range) * chartHeight;
-                    const highY = chartHeight - ((payload.high - minVal) / range) * chartHeight;
-                    const lowY = chartHeight - ((payload.low - minVal) / range) * chartHeight;
+                    if (
+                      typeof openY !== 'number' || typeof closeY !== 'number' || 
+                      typeof highY !== 'number' || typeof lowY !== 'number' || 
+                      typeof centerX !== 'number' ||
+                      !Number.isFinite(openY) || !Number.isFinite(closeY) || 
+                      !Number.isFinite(highY) || !Number.isFinite(lowY) || 
+                      !Number.isFinite(centerX) ||
+                      isNaN(openY) || isNaN(closeY) || isNaN(highY) || isNaN(lowY) || isNaN(centerX)
+                    ) {
+                      return null;
+                    }
+
+                    const isBull = close >= open;
+                    const candleColor = isBull ? '#00B26A' : '#e11d48';
+                    const candleWidth = Math.max(3, Math.min(width * 0.75, 10));
 
                     const bodyTop = Math.min(openY, closeY);
                     const bodyHeight = Math.max(2, Math.abs(closeY - openY));

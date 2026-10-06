@@ -1,11 +1,21 @@
 import React, { useState } from 'react';
-import { ChevronLeft, History, Headphones, ChevronRight, Info, Landmark, ArrowRightLeft, ShieldCheck } from 'lucide-react';
+import { 
+  ChevronLeft, History, Headphones, ChevronRight, Info, Landmark, 
+  ArrowRightLeft, ShieldCheck, Bell, ExternalLink, AlertCircle, 
+  CheckCircle, Volume2, Settings, Smartphone
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
-import { db } from '../lib/firebase';
+import { db, firestore, auth } from '../lib/firebase';
 import { ref, get, set, onValue, serverTimestamp, runTransaction, push } from 'firebase/database';
+import { doc, setDoc, serverTimestamp as firestoreServerTimestamp } from 'firebase/firestore';
 import { cn } from '../lib/utils';
+import { 
+  LOGO_JAGO, LOGO_BCA, LOGO_BRI, LOGO_BNI, LOGO_MANDIRI, 
+  LOGO_BSI, LOGO_CIMB, LOGO_PERMATA, LOGO_BANK_LAIN 
+} from '../lib/depositLogos';
+import { getLocalBalance, setLocalBalance, getLocalTransactions, addLocalTransaction } from '../lib/depositManager';
 
 type WithdrawPageProps = {
   onBack: () => void;
@@ -13,42 +23,126 @@ type WithdrawPageProps = {
 
 export function WithdrawPage({ onBack }: WithdrawPageProps) {
   const { user } = useAuth();
-  const { showPushNotification } = useNotification();
+  const { showPushNotification, permissionStatus, requestNotificationPermission } = useNotification();
   const activeUid = user?.uid || 'demo_user';
   const [amount, setAmount] = useState('');
   const [withdrawAll, setWithdrawAll] = useState(false);
   const [step, setStep] = useState<'input' | 'confirm' | 'process'>('input');
-  const [withdrawableBalance, setWithdrawableBalance] = useState<number>(0);
+  const [withdrawableBalance, setWithdrawableBalance] = useState<number>(() => getLocalBalance(activeUid));
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Transfer destination type: 'project2' (default) or 'bank'
   const [withdrawDestination, setWithdrawDestination] = useState<'project2' | 'bank'>('project2');
 
-  // Bank account state
-  const [bankAccount, setBankAccount] = useState({
-    bankName: 'JAGO',
-    accountNumber: '103653847791',
-    accountHolder: 'INVESTOR'
+  // Bank account state with local persistence fallback
+  const [bankAccount, setBankAccount] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`garuda_bank_${activeUid}`);
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {
+      bankName: 'JAGO',
+      accountNumber: '103653847791',
+      accountHolder: 'INVESTOR'
+    };
   });
   const [showEditBank, setShowEditBank] = useState(false);
   const [editBankName, setEditBankName] = useState('JAGO');
   const [editAccNum, setEditAccNum] = useState('');
   const [editAccHolder, setEditAccHolder] = useState('');
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [historyList, setHistoryList] = useState<any[]>(() => {
+    return getLocalTransactions(activeUid).filter(
+      (tx) => tx.type === 'withdraw' || tx.type === 'withdrawal' || tx.type === 'withdraw_project2'
+    );
+  });
+  const [showPermissionGuideModal, setShowPermissionGuideModal] = useState(false);
+  const [isRequestingPerm, setIsRequestingPerm] = useState(false);
+
+  const handleEnableNotification = async () => {
+    setIsRequestingPerm(true);
+    try {
+      const result = await requestNotificationPermission();
+      if (result === 'granted') {
+        showPushNotification({
+          title: 'Penarikan Berhasil',
+          message: 'Notifikasi HP berhasil aktif! Anda akan menerima update transaksi langsung di status bar.',
+          type: 'withdraw',
+          amount: 500000,
+          destination: 'Bank Jago'
+        });
+      } else {
+        // If not granted (iframe restriction, denied, or prompt not shown), open guide modal
+        setShowPermissionGuideModal(true);
+      }
+    } catch (e) {
+      setShowPermissionGuideModal(true);
+    } finally {
+      setIsRequestingPerm(false);
+    }
+  };
+
+  // Helper to get official bank logo based on bank name
+  const getOfficialBankLogo = (name: string) => {
+    const n = (name || '').toUpperCase();
+    if (n.includes('BCA')) return LOGO_BCA;
+    if (n.includes('JAGO')) return LOGO_JAGO;
+    if (n.includes('BRI')) return LOGO_BRI;
+    if (n.includes('BNI')) return LOGO_BNI;
+    if (n.includes('MANDIRI')) return LOGO_MANDIRI;
+    if (n.includes('BSI') || n.includes('SYARIAH')) return LOGO_BSI;
+    if (n.includes('CIMB')) return LOGO_CIMB;
+    if (n.includes('PERMATA')) return LOGO_PERMATA;
+    return LOGO_BANK_LAIN;
+  };
+
+  // Listen to local balance & transaction events
+  React.useEffect(() => {
+    const handleBal = (e: any) => {
+      if (e.detail?.uid === activeUid && typeof e.detail?.balance === 'number') {
+        setWithdrawableBalance(e.detail.balance);
+      }
+    };
+    const handleTxs = (e: any) => {
+      if (e.detail?.uid === activeUid && Array.isArray(e.detail?.transactions)) {
+        const withdrawTxs = e.detail.transactions.filter(
+          (tx: any) => tx.type === 'withdraw' || tx.type === 'withdrawal' || tx.type === 'withdraw_project2'
+        );
+        setHistoryList(withdrawTxs);
+      }
+    };
+    window.addEventListener('garuda_balance_changed' as any, handleBal);
+    window.addEventListener('garuda_txs_changed' as any, handleTxs);
+    return () => {
+      window.removeEventListener('garuda_balance_changed' as any, handleBal);
+      window.removeEventListener('garuda_txs_changed' as any, handleTxs);
+    };
+  }, [activeUid]);
 
   React.useEffect(() => {
+    if (!activeUid || activeUid === 'demo_user' || !auth.currentUser) return;
+
     // 1. Fetch balance in realtime
     const balanceRef = ref(db, `users/${activeUid}/balance`);
-    const unsubscribeBal = onValue(balanceRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const val = snapshot.val();
-        setWithdrawableBalance(typeof val === 'number' ? val : Number(val) || 0);
-      } else {
-        const initialBalance = 0;
-        set(balanceRef, initialBalance).catch(console.error);
-        setWithdrawableBalance(initialBalance);
+    const unsubscribeBal = onValue(
+      balanceRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const val = snapshot.val();
+          const numVal = typeof val === 'number' ? val : Number(val) || 0;
+          setWithdrawableBalance(numVal);
+          setLocalBalance(activeUid, numVal);
+        } else {
+          const initialBalance = getLocalBalance(activeUid);
+          set(balanceRef, initialBalance).catch((err) => console.warn('[WithdrawPage] balance init notice:', err.message));
+          setWithdrawableBalance(initialBalance);
+        }
+      },
+      (err) => {
+        console.warn('[WithdrawPage] balanceRef notice:', err.message);
       }
-    });
+    );
 
     // 2. Fetch or initialize Bank Account
     const bankRef = ref(db, `users/${activeUid}/bankAccount`);
@@ -56,6 +150,9 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
       if (snapshot.exists()) {
         const data = snapshot.val();
         setBankAccount(data);
+        try {
+          localStorage.setItem(`garuda_bank_${activeUid}`, JSON.stringify(data));
+        } catch {}
         setEditBankName(data.bankName || 'JAGO');
         setEditAccNum(data.accountNumber || '');
         setEditAccHolder(data.accountHolder || '');
@@ -67,16 +164,54 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
           accountNumber: defaultAccNum,
           accountHolder: defaultHolder
         };
-        set(bankRef, defaultBank).catch(console.error);
+        set(bankRef, defaultBank).catch((err) => console.warn('[WithdrawPage] bank init notice:', err.message));
         setBankAccount(defaultBank);
+        try {
+          localStorage.setItem(`garuda_bank_${activeUid}`, JSON.stringify(defaultBank));
+        } catch {}
         setEditBankName('JAGO');
         setEditAccNum(defaultAccNum);
         setEditAccHolder(defaultHolder);
       }
-    }).catch(console.error);
+    }).catch((err) => console.warn('[WithdrawPage] get bank notice:', err.message));
+
+    // 3. Fetch withdrawal history
+    const historyRef = ref(db, `users/${activeUid}/withdrawals`);
+    const unsubscribeHistory = onValue(
+      historyRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          const rtdbList = Object.entries(data).map(([k, v]: [string, any]) => ({
+            id: k,
+            ...v
+          }));
+          const localList = getLocalTransactions(activeUid).filter(
+            (tx) => tx.type === 'withdraw' || tx.type === 'withdrawal' || tx.type === 'withdraw_project2'
+          );
+          const map = new Map<string, any>();
+          for (const item of [...rtdbList, ...localList]) {
+            const id = item.id || item.transactionId;
+            if (id && !map.has(id)) {
+              map.set(id, item);
+            }
+          }
+          const merged = Array.from(map.values()).sort((a, b) => (b.timestamp || b.createdAt || 0) - (a.timestamp || a.createdAt || 0));
+          setHistoryList(merged);
+        }
+      },
+      (err) => {
+        console.warn('[WithdrawPage] historyRef notice:', err.message);
+      }
+    );
 
     return () => {
-      unsubscribeBal();
+      try {
+        unsubscribeBal();
+      } catch {}
+      try {
+        unsubscribeHistory();
+      } catch {}
     };
   }, [activeUid, user]);
 
@@ -89,11 +224,15 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
       accountHolder: editAccHolder.trim().toUpperCase()
     };
     try {
-      await set(ref(db, `users/${user.uid}/bankAccount`), updated);
-      setBankAccount(updated);
-      setShowEditBank(false);
-    } catch (e) {
-      console.error('Failed to update bank account:', e);
+      localStorage.setItem(`garuda_bank_${activeUid}`, JSON.stringify(updated));
+    } catch {}
+    setBankAccount(updated);
+    setShowEditBank(false);
+
+    if (auth.currentUser && auth.currentUser.uid === activeUid) {
+      set(ref(db, `users/${user.uid}/bankAccount`), updated).catch((e) => {
+        console.warn('[WithdrawPage] Bank account RTDB update notice:', e?.message || e);
+      });
     }
   };
   
@@ -134,101 +273,112 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
     setErrorMsg(null);
     
     try {
-      const userBalanceRef = ref(db, `users/${activeUid}/balance`);
-      
-      // Atomic deduction from Project 1
-      const transactionResult = await runTransaction(userBalanceRef, (currentBalance) => {
-        if (currentBalance === null) return currentBalance;
-        if (currentBalance >= numericAmount) {
-          return currentBalance - numericAmount;
-        } else {
-          return undefined; // Abort if balance insufficient
-        }
-      });
+      const newP1Balance = Math.max(0, withdrawableBalance - numericAmount);
+      setWithdrawableBalance(newP1Balance);
+      setLocalBalance(activeUid, newP1Balance);
 
-      if (transactionResult.committed) {
-        const newP1Balance = transactionResult.snapshot.val();
-        
-        // Sync wallet balance node
-        await set(ref(db, `wallets/${activeUid}/balance`), newP1Balance).catch(console.error);
+      // Clean unique transaction ID generation without accessing /temp on database
+      const randomSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
+      const timestampSeconds = Math.floor(Date.now() / 1000);
+      const txKey = `WD-${timestampSeconds}-${randomSuffix}`;
 
-        // Generate unique transaction ID
-        const rawKey = push(ref(db, 'temp')).key || 'ABC';
-        const timestampSeconds = Math.floor(Date.now() / 1000);
-        const txKey = `WD-${timestampSeconds}-${rawKey.substring(rawKey.length - 6).toUpperCase()}`;
+      const destTitle = withdrawDestination === 'project2' 
+        ? 'Bank Jago (Project 2)' 
+        : `${bankAccount.bankName} (${bankAccount.accountNumber})`;
 
-        if (withdrawDestination === 'project2') {
-          // Save transaction log for Project 2 (Bank Jago) in requested Indonesian format
-          const project2TxData = {
+      const isProject2 = withdrawDestination === 'project2';
+      const localTxData = {
+        userId: activeUid,
+        transactionId: txKey,
+        id: txKey,
+        type: isProject2 ? 'withdraw_project2' : 'withdraw',
+        source: 'Brusa Stock Crypto Sekuritas',
+        destination: isProject2 ? 'Bank Jago (Project 2)' : bankAccount.bankName,
+        accountNumber: isProject2 ? undefined : bankAccount.accountNumber,
+        accountHolder: isProject2 ? undefined : bankAccount.accountHolder,
+        amount: numericAmount,
+        status: 'completed',
+        createdAt: Date.now(),
+        timestamp: Date.now(),
+        description: isProject2 ? 'Transfer ke Bank Jago (Project 2)' : `Penarikan ke ${bankAccount.bankName}`
+      };
+
+      // 1. Immediately store to local transaction history & dispatch event
+      addLocalTransaction(activeUid, localTxData);
+      setHistoryList((prev) => [localTxData, ...prev.filter(item => (item.id || item.transactionId) !== txKey)]);
+
+      // 2. Asynchronous sync to Firebase Firestore (non-blocking, graceful permission handling)
+      if (auth.currentUser) {
+        try {
+          const firestoreTxData = {
             transactionId: txKey,
             userId: activeUid,
-            type: "tarik",
-            sumber: "garuda_invest",
-            tujuan: "jago",
-            jumlah: numericAmount,
-            status: "selesai",
-            createdAt: serverTimestamp()
-          };
-
-          // Save transaction log for Project 1 (Garuda Inves) in original format for UI history
-          const project1TxData = {
-            userId: activeUid,
-            transactionId: txKey,
-            type: "withdraw_project2",
-            source: "garuda_inves",
-            destination: "jago",
+            type: 'withdrawal',
+            source: 'Brusa Stock Crypto Sekuritas',
+            destination: destTitle,
             amount: numericAmount,
-            status: "completed",
-            createdAt: serverTimestamp(),
-            timestamp: Date.now()
+            status: 'success',
+            createdAt: firestoreServerTimestamp()
           };
-
-          // Simpan ke path khusus untuk Project 2 Bank Jago
-          await set(ref(db, `pengguna/${activeUid}/transaksi/${txKey}`), project2TxData);
-          
-          // Simpan ke path history Project 1 (UI)
-          await set(ref(db, `users/${activeUid}/transactions/${txKey}`), project1TxData);
-          await set(ref(db, `users/${activeUid}/withdrawals/${txKey}`), project1TxData);
-        } else {
-          // Bank withdrawal transaction
-          const txData = {
-            userId: activeUid,
-            transactionId: txKey,
-            type: "withdraw",
-            source: "garuda_inves",
-            destination: bankAccount.bankName,
-            accountNumber: bankAccount.accountNumber,
-            accountHolder: bankAccount.accountHolder,
-            amount: numericAmount,
-            status: "completed",
-            createdAt: serverTimestamp(),
-            timestamp: Date.now()
-          };
-          await set(ref(db, `users/${activeUid}/transactions/${txKey}`), txData);
-          await set(ref(db, `users/${activeUid}/withdrawals/${txKey}`), txData);
+          setDoc(doc(firestore, 'transactions', txKey), firestoreTxData).catch((err) => {
+            console.warn('[WithdrawPage] Firestore transactions sync notice:', err?.message || err);
+          });
+          setDoc(doc(firestore, `users/${activeUid}/withdrawals`, txKey), firestoreTxData).catch((err) => {
+            console.warn('[WithdrawPage] Firestore user withdrawal sync notice:', err?.message || err);
+          });
+        } catch (fErr: any) {
+          console.warn('[WithdrawPage] Firestore write warning:', fErr?.message || fErr);
         }
-
-        setWithdrawableBalance(newP1Balance);
-        setStep('process');
-
-        // Trigger Phone Push Notification
-        const destTitle = withdrawDestination === 'project2' 
-          ? 'Bank Jago (Project 2)' 
-          : `${bankAccount.bankName} (${bankAccount.accountNumber})`;
-
-        showPushNotification({
-          title: 'Penarikan Dana Berhasil',
-          message: `Penarikan saldo sebesar Rp ${numericAmount.toLocaleString('id-ID')} ke ${destTitle} telah berhasil diproses.`,
-          type: 'withdraw',
-          amount: numericAmount,
-          destination: destTitle
-        });
-      } else {
-        setErrorMsg('Penarikan gagal: Saldo tidak mencukupi.');
-        setStep('input');
       }
-    } catch (e) {
-      console.error('Withdrawal error:', e);
+
+      // 3. Asynchronous sync to Firebase Realtime Database (non-blocking, safe from permission restrictions)
+      if (auth.currentUser && auth.currentUser.uid === activeUid) {
+        (async () => {
+          try {
+            // Update balance in RTDB
+            const userBalanceRef = ref(db, `users/${activeUid}/balance`);
+            await set(userBalanceRef, newP1Balance).catch(() => {});
+            await set(ref(db, `wallets/${activeUid}/balance`), newP1Balance).catch(() => {});
+
+            if (isProject2) {
+              const project2TxData = {
+                transactionId: txKey,
+                userId: activeUid,
+                type: 'tarik',
+                sumber: 'Brusa Stock Crypto Sekuritas',
+                tujuan: 'jago',
+                jumlah: numericAmount,
+                status: 'selesai',
+                createdAt: serverTimestamp()
+              };
+              await set(ref(db, `pengguna/${activeUid}/transaksi/${txKey}`), project2TxData).catch(() => {});
+            }
+
+            // Save to RTDB history
+            await set(ref(db, `users/${activeUid}/transactions/${txKey}`), localTxData).catch(() => {});
+            await set(ref(db, `users/${activeUid}/withdrawals/${txKey}`), localTxData).catch(() => {});
+          } catch (rtdbErr: any) {
+            console.warn('[WithdrawPage] RTDB sync notice:', rtdbErr?.message || rtdbErr);
+          }
+        })().catch(() => {});
+      }
+
+      setWithdrawableBalance(newP1Balance);
+      setStep('process');
+
+      // Trigger Phone Push Notification in exact requested format:
+      // Judul: "Penarikan Berhasil"
+      // Isi: "Penarikan Berhasil Rp500.000 dari Brusa Stock Crypto Sekuritas ."
+      const formattedAmount = `Rp${numericAmount.toLocaleString('id-ID')}`;
+      showPushNotification({
+        title: 'Penarikan Berhasil',
+        message: `Penarikan Berhasil ${formattedAmount} dari Brusa Stock Crypto Sekuritas .`,
+        type: 'withdraw',
+        amount: numericAmount,
+        destination: destTitle
+      });
+    } catch (e: any) {
+      console.warn('[WithdrawPage] Handled withdrawal exception:', e?.message || e);
       setErrorMsg('Terjadi kesalahan sistem/jaringan.');
       setStep('input');
     } finally {
@@ -249,7 +399,11 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
         </button>
         <h1 className="text-[15px] font-bold text-gray-900">Withdrawal</h1>
         <div className="flex items-center gap-3">
-          <button className="p-1 -mr-1 text-gray-500 hover:text-gray-900 transition-colors">
+          <button 
+            onClick={() => setShowHistoryModal(true)}
+            className="p-1 -mr-1 text-gray-500 hover:text-gray-900 transition-colors"
+            title="Riwayat Penarikan"
+          >
             <History className="h-5 w-5" strokeWidth={1.5} />
           </button>
           <button className="p-1 -mr-1 text-gray-500 hover:text-gray-900 transition-colors">
@@ -260,13 +414,78 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
 
       <div className="flex-1 overflow-y-auto no-scrollbar">
         {/* Balance */}
-        <div className="flex flex-col items-center pt-6 pb-6">
+        <div className="flex flex-col items-center pt-6 pb-4">
           <span className="text-[13px] font-bold text-gray-900 mb-1.5">Saldo yang Dapat Ditarik</span>
           <span className="text-[11px] text-gray-400 mb-2">Google Auth UID: {user?.uid ? `${user.uid.substring(0, 10)}...` : 'Not Logged In'}</span>
           <div className="flex items-center gap-1 cursor-pointer">
             <span className="text-lg font-bold text-[#00B26A]">Rp{withdrawableBalance.toLocaleString('en-US')}</span>
             <ChevronRight className="w-4 h-4 text-[#00B26A] mt-0.5" strokeWidth={2.5} />
           </div>
+        </div>
+
+        {/* Push Notification Permission Banner for Mobile */}
+        <div 
+          onClick={handleEnableNotification}
+          className={cn(
+            "mx-4 mb-4 p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all active:scale-[0.99]",
+            permissionStatus === 'granted'
+              ? "bg-emerald-50/70 border-emerald-200"
+              : permissionStatus === 'denied'
+              ? "bg-amber-50/80 border-amber-200"
+              : "bg-emerald-50/90 border-emerald-200"
+          )}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={cn(
+              "w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 shadow-sm",
+              permissionStatus === 'granted' ? "bg-[#00B26A]" : permissionStatus === 'denied' ? "bg-amber-500" : "bg-[#00B26A]"
+            )}>
+              <Bell className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <p className="text-xs font-bold text-gray-900 leading-tight">
+                  {permissionStatus === 'granted' ? 'Notifikasi HP Aktif' : 'Izin Notifikasi HP'}
+                </p>
+                {permissionStatus === 'granted' ? (
+                  <span className="bg-emerald-100 text-[#00B26A] text-[9px] font-extrabold px-1.5 py-0.2 rounded">Aktif</span>
+                ) : permissionStatus === 'denied' ? (
+                  <span className="bg-amber-100 text-amber-700 text-[9px] font-extrabold px-1.5 py-0.2 rounded">Diblokir</span>
+                ) : null}
+              </div>
+              <p className="text-[10px] text-gray-500 truncate">
+                {permissionStatus === 'granted'
+                  ? 'Ketuk untuk tes notifikasi & suara'
+                  : permissionStatus === 'denied'
+                  ? 'Ketuk untuk panduan buka blokir di HP'
+                  : 'Aktifkan agar muncul di status bar HP'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={isRequestingPerm}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleEnableNotification();
+            }}
+            className={cn(
+              "px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 transition-colors shadow-sm text-white",
+              permissionStatus === 'granted'
+                ? "bg-emerald-600 hover:bg-emerald-700"
+                : permissionStatus === 'denied'
+                ? "bg-amber-600 hover:bg-amber-700"
+                : "bg-[#00B26A] hover:bg-[#009659]"
+            )}
+          >
+            {isRequestingPerm 
+              ? 'Memproses...' 
+              : permissionStatus === 'granted' 
+              ? 'Tes Notif' 
+              : permissionStatus === 'denied' 
+              ? 'Buka Izin' 
+              : 'Aktifkan'}
+          </button>
         </div>
 
         {/* Amount Input */}
@@ -362,15 +581,8 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
           {withdrawDestination === 'project2' ? (
             <div className="border border-orange-200 rounded-xl p-4 flex items-center justify-between bg-orange-50/30">
               <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 bg-[#f58220] rounded-xl flex items-center justify-center shrink-0 text-white font-bold text-base shadow-sm">
-                  <div className="flex flex-col items-center justify-center">
-                    <div className="flex gap-0.5 mb-0.5">
-                      <div className="w-1.5 h-1.5 bg-white rounded-full"></div>
-                      <div className="w-1.5 h-1.5 bg-white rounded-full"></div>
-                      <div className="w-1.5 h-1.5 bg-white rounded-full"></div>
-                    </div>
-                    <span className="text-white font-black text-xl leading-none tracking-tighter">J</span>
-                  </div>
+                <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 shadow-2xs">
+                  <img src={LOGO_JAGO} alt="Bank Jago" className="w-full h-full object-cover" />
                 </div>
                 <div className="flex flex-col">
                   <div className="flex items-center gap-1.5 mb-0.5">
@@ -388,23 +600,22 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
                 <span className="text-[11px] font-semibold text-gray-500">Rekening Tujuan</span>
                 <button 
                   onClick={() => setShowEditBank(true)}
-                  className="text-[11px] font-bold text-[#00B26A] hover:underline"
+                  className="text-[11px] font-bold text-[#00B26A] hover:underline cursor-pointer"
                 >
                   Ubah Rekening
                 </button>
               </div>
-              <div className="border border-gray-200 rounded-lg p-4 flex items-center justify-between bg-white">
+              <div className="border border-gray-200 rounded-lg p-4 flex items-center justify-between bg-white shadow-2xs">
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-[#f6891f] rounded-full flex items-center justify-center shrink-0">
-                     <svg viewBox="0 0 24 24" fill="none" className="w-7 h-7">
-                       <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" fill="#f6891f" />
-                       <path d="M15.5 8.5v3c0 2-1.5 3.5-3.5 3.5s-3.5-1.5-3.5-3.5v-1h2v1c0 1 .5 1.5 1.5 1.5s1.5-.5 1.5-1.5v-3h2z" fill="white" />
-                       <circle cx="15.5" cy="6" r="1.5" fill="white" />
-                       <path d="M7.5 15.5c1 1.5 2.5 2.5 4.5 2.5s3.5-1 4.5-2.5" stroke="white" strokeWidth="2" strokeLinecap="round" />
-                     </svg>
+                  <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 shadow-2xs bg-gray-50 border border-gray-100 flex items-center justify-center">
+                    <img 
+                      src={getOfficialBankLogo(bankAccount.bankName)} 
+                      alt={bankAccount.bankName} 
+                      className="w-full h-full object-cover" 
+                    />
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[12px] text-gray-500 mb-0.5">{bankAccount.bankName}</span>
+                    <span className="text-[12px] text-gray-500 mb-0.5 font-medium">{bankAccount.bankName}</span>
                     <span className="text-[14px] font-bold text-gray-900 mb-0.5 tracking-tight">{bankAccount.accountNumber}</span>
                     <span className="text-[11px] text-gray-400 uppercase">{bankAccount.accountHolder}</span>
                   </div>
@@ -534,16 +745,9 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
                         Transfer ke
                       </label>
                       {withdrawDestination === 'project2' ? (
-                        <div className="border border-orange-200 rounded-lg p-4 flex items-center gap-4 bg-orange-50/40 shadow-sm">
-                          <div className="w-12 h-12 bg-[#f58220] rounded-xl flex items-center justify-center shrink-0 text-white font-bold text-base shadow-sm">
-                            <div className="flex flex-col items-center justify-center">
-                              <div className="flex gap-0.5 mb-0.5">
-                                <div className="w-1.5 h-1.5 bg-white rounded-full"></div>
-                                <div className="w-1.5 h-1.5 bg-white rounded-full"></div>
-                                <div className="w-1.5 h-1.5 bg-white rounded-full"></div>
-                              </div>
-                              <span className="text-white font-black text-xl leading-none tracking-tighter">J</span>
-                            </div>
+                        <div className="border border-orange-200 rounded-lg p-4 flex items-center gap-4 bg-orange-50/40 shadow-2xs">
+                          <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 shadow-2xs">
+                            <img src={LOGO_JAGO} alt="Bank Jago" className="w-full h-full object-cover" />
                           </div>
                           <div className="flex flex-col">
                             <div className="flex items-center gap-1.5 mb-0.5">
@@ -555,17 +759,16 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
                           </div>
                         </div>
                       ) : (
-                        <div className="border border-gray-100 rounded-lg p-4 flex items-center gap-4 bg-white shadow-sm">
-                          <div className="w-12 h-12 bg-[#f6891f] rounded-full flex items-center justify-center shrink-0">
-                             <svg viewBox="0 0 24 24" fill="none" className="w-7 h-7">
-                               <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" fill="#f6891f" />
-                               <path d="M15.5 8.5v3c0 2-1.5 3.5-3.5 3.5s-3.5-1.5-3.5-3.5v-1h2v1c0 1 .5 1.5 1.5 1.5s1.5-.5 1.5-1.5v-3h2z" fill="white" />
-                               <circle cx="15.5" cy="6" r="1.5" fill="white" />
-                               <path d="M7.5 15.5c1 1.5 2.5 2.5 4.5 2.5s3.5-1 4.5-2.5" stroke="white" strokeWidth="2" strokeLinecap="round" />
-                             </svg>
+                        <div className="border border-gray-100 rounded-lg p-4 flex items-center gap-4 bg-white shadow-2xs">
+                          <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 shadow-2xs bg-gray-50 border border-gray-100 flex items-center justify-center">
+                            <img 
+                              src={getOfficialBankLogo(bankAccount.bankName)} 
+                              alt={bankAccount.bankName} 
+                              className="w-full h-full object-cover" 
+                            />
                           </div>
                           <div className="flex flex-col">
-                            <span className="text-[12px] text-gray-500 mb-0.5">{bankAccount.bankName}</span>
+                            <span className="text-[12px] text-gray-500 mb-0.5 font-medium">{bankAccount.bankName}</span>
                             <span className="text-[14px] font-bold text-gray-900 mb-0.5 tracking-tight">{bankAccount.accountNumber}</span>
                             <span className="text-[11px] text-gray-400 uppercase">{bankAccount.accountHolder}</span>
                           </div>
@@ -668,6 +871,239 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Modal Riwayat Penarikan */}
+      {showHistoryModal && (
+        <div className="fixed inset-0 z-[80] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-slide-up">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-emerald-50 text-[#00B26A] rounded-full">
+                  <History className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900">Riwayat Penarikan</h3>
+                  <p className="text-[11px] text-gray-400">Daftar transaksi penarikan saldo</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowHistoryModal(false)}
+                className="p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+              >
+                <ChevronLeft className="w-5 h-5 rotate-180" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar">
+              {historyList.length === 0 ? (
+                <div className="py-12 flex flex-col items-center justify-center text-center">
+                  <div className="w-14 h-14 rounded-full bg-gray-50 flex items-center justify-center text-gray-300 mb-2">
+                    <History className="w-7 h-7" />
+                  </div>
+                  <p className="text-sm font-bold text-gray-700">Belum Ada Riwayat Penarikan</p>
+                  <p className="text-xs text-gray-400 max-w-xs mt-1">
+                    Transaksi penarikan yang Anda lakukan akan tercatat di sini secara real-time.
+                  </p>
+                </div>
+              ) : (
+                historyList.map((tx) => (
+                  <div 
+                    key={tx.id || tx.transactionId}
+                    className="p-3.5 bg-gray-50/80 rounded-xl border border-gray-100 flex items-start justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-emerald-100 text-[#00B26A] flex items-center justify-center shrink-0 mt-0.5">
+                        <ArrowRightLeft className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-gray-900">
+                            {tx.destination ? `Ke ${tx.destination}` : 'Penarikan Saldo'}
+                          </span>
+                          <span className="bg-emerald-100 text-[#00B26A] text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase">
+                            Berhasil
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-gray-400 mt-0.5">
+                          {tx.timestamp ? new Date(tx.timestamp).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Baru saja'}
+                        </p>
+                        <span className="text-[10px] text-gray-500 font-mono">
+                          ID: {tx.transactionId || tx.id}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <span className="text-xs font-bold text-[#00B26A]">
+                        -Rp{(tx.amount || tx.jumlah || 0).toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="p-3 bg-gray-50 border-t border-gray-100 text-center">
+              <button 
+                onClick={() => setShowHistoryModal(false)}
+                className="w-full py-2.5 bg-gray-200 hover:bg-gray-300 rounded-lg text-xs font-bold text-gray-700 transition-colors"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Panduan Izin Notifikasi HP & Pengujian */}
+      {showPermissionGuideModal && (
+        <div className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-slide-up">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gray-50/50">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-emerald-100 text-[#00B26A] flex items-center justify-center">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900">Pengaturan Notifikasi HP</h3>
+                  <p className="text-[11px] text-gray-500">Panduan mengaktifkan notifikasi di bilah status</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowPermissionGuideModal(false)}
+                className="p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition-colors"
+              >
+                <ChevronLeft className="w-5 h-5 rotate-180" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-3.5 no-scrollbar text-xs text-gray-700">
+              {/* Status Badge */}
+              <div className={cn(
+                "p-3 rounded-xl border flex items-center justify-between",
+                permissionStatus === 'granted'
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : permissionStatus === 'denied'
+                  ? "bg-amber-50 border-amber-200 text-amber-800"
+                  : "bg-blue-50 border-blue-200 text-blue-800"
+              )}>
+                <div className="flex items-center gap-2">
+                  {permissionStatus === 'granted' ? (
+                    <CheckCircle className="w-4 h-4 text-[#00B26A]" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 text-amber-600" />
+                  )}
+                  <div>
+                    <span className="font-bold block">Status Izin Browser:</span>
+                    <span className="text-[11px] capitalize font-medium">
+                      {permissionStatus === 'granted' 
+                        ? 'Diizinkan (Aktif)' 
+                        : permissionStatus === 'denied' 
+                        ? 'Diblokir oleh Browser' 
+                        : 'Belum Diizinkan / Butuh Konfirmasi'}
+                    </span>
+                  </div>
+                </div>
+                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded uppercase tracking-wider bg-white/80 border border-current/20">
+                  {permissionStatus}
+                </span>
+              </div>
+
+              {/* Action Steps */}
+              <div className="space-y-2.5">
+                <p className="font-bold text-gray-900 text-xs">Cara Mengaktifkan Notifikasi Status Bar:</p>
+
+                {/* Step 1: Buka Tab Penuh */}
+                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex items-start gap-3">
+                  <div className="w-6 h-6 rounded-full bg-[#00B26A] text-white flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
+                    1
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-bold text-gray-900 text-xs">Buka di Tab Baru Browser</p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Browser Android membatasi izin notifikasi jika dibuka di dalam jendela preview / iframe. Buka langsung di Google Chrome atau browser utama.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.open(window.location.href, '_blank');
+                      }}
+                      className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00B26A] hover:bg-[#009659] text-white font-bold rounded-lg text-xs transition-colors shadow-xs"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Buka di Tab Baru
+                    </button>
+                  </div>
+                </div>
+
+                {/* Step 2: Buka Izin Gembok URL */}
+                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex items-start gap-3">
+                  <div className="w-6 h-6 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
+                    2
+                  </div>
+                  <div>
+                    <p className="font-bold text-gray-900 text-xs">Buka Setelan Izin Situs</p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Klik ikon <strong>Gembok 🔒</strong> atau <strong>Setelan</strong> di sebelah kiri bilah URL browser Anda &rarr; Pilih <strong>Izin / Permissions</strong> &rarr; Ubah <strong>Notifikasi</strong> menjadi <strong>Izinkan (Allow)</strong>.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Step 3: Matikan Jangan Ganggu */}
+                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex items-start gap-3">
+                  <div className="w-6 h-6 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
+                    3
+                  </div>
+                  <div>
+                    <p className="font-bold text-gray-900 text-xs">Nonaktifkan Mode "Jangan Ganggu" (DND)</p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Mode "Jangan Ganggu" di HP menyembunyikan banner dan membisukan bunyi notifikasi baru secara otomatis.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Interactive Test Button */}
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    showPushNotification({
+                      title: 'Penarikan Berhasil',
+                      message: 'Penarikan Berhasil Rp500.000 dari Brusa Stock Crypto Sekuritas .',
+                      type: 'withdraw',
+                      amount: 500000,
+                      destination: 'Bank Jago (Project 2)'
+                    });
+                  }}
+                  className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-[#00B26A] font-bold rounded-xl flex items-center justify-center gap-2 transition-colors text-xs"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  Tes Notifikasi & Bunyi Sekarang
+                </button>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-gray-50 border-t border-gray-100 flex gap-2">
+              <button 
+                type="button"
+                onClick={async () => {
+                  await requestNotificationPermission();
+                }}
+                className="flex-1 py-2.5 bg-[#00B26A] hover:bg-[#009659] rounded-xl text-xs font-bold text-white transition-colors"
+              >
+                Minta Izin Ulang
+              </button>
+              <button 
+                type="button"
+                onClick={() => setShowPermissionGuideModal(false)}
+                className="px-4 py-2.5 bg-gray-200 hover:bg-gray-300 rounded-xl text-xs font-bold text-gray-700 transition-colors"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

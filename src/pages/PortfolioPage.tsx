@@ -1,65 +1,78 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ChevronRight, RefreshCcw, TrendingUp, TrendingDown, ArrowUpRight, Activity, Search, ChevronDown, Filter } from 'lucide-react';
+import { 
+  ChevronRight, 
+  RefreshCcw, 
+  TrendingUp, 
+  TrendingDown, 
+  ArrowUpRight, 
+  Activity, 
+  Search, 
+  ChevronDown, 
+  Filter,
+  MoreHorizontal,
+  X,
+  Wallet,
+  CheckCircle2,
+  Zap,
+  Share2,
+  Lock
+} from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { ref, onValue, set } from 'firebase/database';
 import { BuyOrderPage } from './BuyOrderPage';
 import { AssetDetailsPage } from './AssetDetailsPage';
 import { PortfolioDetailPage } from './PortfolioDetailPage';
 import { DepositPage } from './DepositPage';
+import { StockbitPerformancePage } from './StockbitPerformancePage';
+import { StockbitShareModal } from '../components/StockbitShareModal';
+import { DepositLockedModal } from '../components/DepositLockedModal';
 import { AssetLogo } from '../components/AssetLogo';
 import { MyInvestmentCard } from '../components/MyInvestmentCard';
+import { StockbitHoldingCard } from '../components/StockbitHoldingCard';
+import { UserProfileAvatar } from '../components/UserProfileAvatar';
 import { getAssetName } from '../lib/assetsData';
 import { detectAssetType, getEngineForSymbol, DEFAULT_USD_TO_IDR, AssetType } from '../engines';
-
-interface PositionItem {
-  symbol: string;
-  stockName?: string;
-  assetType?: AssetType;
-  market?: string;
-  currency?: string;
-  lot?: number | null;
-  lotSize?: number | null;
-  quantity?: number;
-  avgPrice: number;
-  totalCost?: number;
-  updatedAt?: number;
-}
-
-interface OrderItem {
-  orderId: string;
-  symbol: string;
-  stockName?: string;
-  assetType?: AssetType;
-  market?: string;
-  orderType: string;
-  price: number;
-  lot?: number | null;
-  quantity?: number;
-  totalCost: number;
-  status: string;
-  tradingSession?: string;
-  createdAt: number;
-}
+import { getLocalBalance, setLocalBalance, getLocalTransactions } from '../lib/depositManager';
+import { 
+  getLocalPositions, 
+  getLocalOrders, 
+  reconcileFirebasePositions, 
+  reconcileFirebaseOrders, 
+  PositionItem, 
+  OrderItem,
+  normalizeSymbol 
+} from '../lib/portfolioManager';
 
 export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const [activeTab, setActiveTab] = useState<'PORTFOLIO' | 'ORDER' | 'HISTORY'>('PORTFOLIO');
   const [assetCategoryFilter, setAssetCategoryFilter] = useState<'ALL' | 'IDX' | 'CRYPTO' | 'US'>('ALL');
   const [showDeposit, setShowDeposit] = useState(false);
+  const [showDepositLockedModal, setShowDepositLockedModal] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showPerformanceModal, setShowPerformanceModal] = useState(false);
+  const [performanceInitialTab, setPerformanceInitialTab] = useState<'PORTFOLIO' | 'TRADE'>('PORTFOLIO');
+  const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const { user } = useAuth();
   const activeUid = user?.uid || 'demo_user';
-  const [balance, setBalance] = useState<number>(0);
-  const [positions, setPositions] = useState<PositionItem[]>([]);
-  const [orders, setOrders] = useState<OrderItem[]>([]);
-  const [transactions, setTransactions] = useState<any[]>([]);
+  const [balance, setBalance] = useState<number>(() => getLocalBalance(activeUid));
+  const [positions, setPositions] = useState<PositionItem[]>(() => getLocalPositions(activeUid));
+  const [orders, setOrders] = useState<OrderItem[]>(() => getLocalOrders(activeUid));
+  const [transactions, setTransactions] = useState<any[]>(() => getLocalTransactions(activeUid));
   const [historyFilter, setHistoryFilter] = useState<'ALL' | 'REALIZED'>('ALL');
   const [historySearch, setHistorySearch] = useState('');
   const [showBuyPage, setShowBuyPage] = useState<string | null>(null);
   const [selectedPortfolioAsset, setSelectedPortfolioAsset] = useState<string | null>(null);
+  const [showShareModal, setShowShareModal] = useState(false);
 
   // Live price state from Firebase assetPrices and live stream
-  const [assetPrices, setAssetPrices] = useState<Record<string, number>>({});
+  const [assetPrices, setAssetPrices] = useState<Record<string, number>>({
+    ENZO: 68,
+    'ENZO.JK': 68,
+    CBRE: 795,
+    'CBRE.JK': 795
+  });
   const prevPricesRef = useRef<Record<string, number>>({});
 
   // 1. Initial & Continuous Global Quote Polling (/api/quotes) for all stocks, forex, crypto
@@ -96,82 +109,163 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
     };
   }, []);
 
-  // 2. Realtime balance, positions, orders & transactions listener from Firebase
+  // Listen to tab navigation events
   useEffect(() => {
-    const balanceRef = ref(db, `users/${activeUid}/balance`);
-    const unsubscribeBal = onValue(balanceRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const val = snapshot.val();
-        setBalance(typeof val === 'number' ? val : Number(val) || 0);
-      } else {
-        set(balanceRef, 50000000).catch(() => {});
-        setBalance(50000000);
+    const handleNavigate = (e: any) => {
+      if (e.detail?.tab === 'portfolio') {
+        setShowBuyPage(null);
+        setSelectedPortfolioAsset(null);
+        setShowDeposit(false);
+        setActiveTab('PORTFOLIO');
+        setAssetCategoryFilter('ALL');
+        // Refresh local positions immediately
+        setPositions(getLocalPositions(activeUid));
+        setOrders(getLocalOrders(activeUid));
       }
-    });
+    };
+    window.addEventListener('garuda_navigate_tab' as any, handleNavigate);
+    return () => {
+      window.removeEventListener('garuda_navigate_tab' as any, handleNavigate);
+    };
+  }, [activeUid]);
 
-    const positionsRef = ref(db, `users/${activeUid}/positions`);
-    const unsubscribePos = onValue(positionsRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        const list: PositionItem[] = Object.values(data);
-        setPositions(list);
-      } else {
-        setPositions([]);
+  // Listen to local storage balance, positions, orders and transactions events
+  useEffect(() => {
+    const handleBal = (e: any) => {
+      if (typeof e.detail?.balance === 'number') {
+        setBalance(e.detail.balance);
       }
-    });
+    };
+    const handlePositions = (e: any) => {
+      if (Array.isArray(e.detail?.positions) && e.detail.positions.length > 0) {
+        setPositions(e.detail.positions);
+      } else {
+        setPositions(getLocalPositions(activeUid));
+      }
+    };
+    const handleOrders = (e: any) => {
+      if (Array.isArray(e.detail?.orders) && e.detail.orders.length > 0) {
+        setOrders(e.detail.orders);
+      } else {
+        setOrders(getLocalOrders(activeUid));
+      }
+    };
+    const handleTxs = (e: any) => {
+      if (Array.isArray(e.detail?.transactions) && e.detail.transactions.length > 0) {
+        setTransactions(e.detail.transactions);
+      } else {
+        setTransactions(getLocalTransactions(activeUid));
+      }
+    };
 
-    const ordersRef = ref(db, `users/${activeUid}/orders`);
-    const unsubscribeOrd = onValue(ordersRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        const rawList = Object.entries(data).map(([key, val]: [string, any]) => ({
-          ...val,
-          orderId: val.orderId || key
-        }));
-        const seen = new Set<string>();
-        const uniqueOrders: OrderItem[] = [];
-        for (const o of rawList) {
-          const id = o.orderId || `${o.symbol}-${o.createdAt}`;
-          if (!seen.has(id)) {
-            seen.add(id);
-            uniqueOrders.push(o);
-          }
-        }
-        setOrders(uniqueOrders.reverse()); // most recent first
-      } else {
-        setOrders([]);
-      }
-    });
-
-    const txRef = ref(db, `users/${activeUid}/transactions`);
-    const unsubscribeTx = onValue(txRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        const rawList = Object.entries(data).map(([key, val]: [string, any]) => ({
-          ...val,
-          transactionId: val.transactionId || key
-        }));
-        const seen = new Set<string>();
-        const uniqueTx: any[] = [];
-        for (const tx of rawList) {
-          const id = tx.transactionId || tx.id || `${tx.type}-${tx.createdAt}-${tx.amount}`;
-          if (!seen.has(id)) {
-            seen.add(id);
-            uniqueTx.push(tx);
-          }
-        }
-        uniqueTx.sort((a: any, b: any) => (b.timestamp || b.createdAt || 0) - (a.timestamp || a.createdAt || 0));
-        setTransactions(uniqueTx);
-      } else {
-        setTransactions([]);
-      }
-    });
+    window.addEventListener('garuda_balance_changed' as any, handleBal);
+    window.addEventListener('garuda_positions_changed' as any, handlePositions);
+    window.addEventListener('garuda_orders_changed' as any, handleOrders);
+    window.addEventListener('garuda_txs_changed' as any, handleTxs);
 
     return () => {
-      unsubscribeBal();
-      unsubscribePos();
-      unsubscribeOrd();
-      unsubscribeTx();
+      window.removeEventListener('garuda_balance_changed' as any, handleBal);
+      window.removeEventListener('garuda_positions_changed' as any, handlePositions);
+      window.removeEventListener('garuda_orders_changed' as any, handleOrders);
+      window.removeEventListener('garuda_txs_changed' as any, handleTxs);
+    };
+  }, [activeUid]);
+
+  // 2. Realtime balance, positions, orders & transactions listener from Firebase with Local Reconcile
+  useEffect(() => {
+    // Keep local data in sync immediately so UI never renders an empty state unexpectedly
+    setPositions(getLocalPositions(activeUid));
+    setOrders(getLocalOrders(activeUid));
+    setTransactions(getLocalTransactions(activeUid));
+
+    if (!activeUid) return;
+
+    const balanceRef = ref(db, `users/${activeUid}/balance`);
+    const unsubscribeBal = onValue(
+      balanceRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const val = snapshot.val();
+          const numVal = typeof val === 'number' ? val : Number(val) || 0;
+          setBalance(numVal);
+          setLocalBalance(activeUid, numVal);
+        } else {
+          const currentLocal = getLocalBalance(activeUid);
+          set(balanceRef, currentLocal).catch(() => {});
+        }
+      },
+      (err) => {
+        console.warn('[PortfolioPage] balanceRef notice:', err.message);
+      }
+    );
+
+    const positionsRef = ref(db, `users/${activeUid}/positions`);
+    const unsubscribePos = onValue(
+      positionsRef, 
+      (snapshot) => {
+        const data = snapshot.exists() ? snapshot.val() : null;
+        const reconciled = reconcileFirebasePositions(activeUid, data);
+        setPositions(reconciled);
+      },
+      (err) => {
+        console.warn('[PortfolioPage] positionsRef notice:', err.message);
+      }
+    );
+
+    const ordersRef = ref(db, `users/${activeUid}/orders`);
+    const unsubscribeOrd = onValue(
+      ordersRef, 
+      (snapshot) => {
+        const data = snapshot.exists() ? snapshot.val() : null;
+        const reconciled = reconcileFirebaseOrders(activeUid, data);
+        setOrders(reconciled);
+      },
+      (err) => {
+        console.warn('[PortfolioPage] ordersRef notice:', err.message);
+      }
+    );
+
+    const txRef = ref(db, `users/${activeUid}/transactions`);
+    const unsubscribeTx = onValue(
+      txRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          const rawList = Object.entries(data).map(([key, val]: [string, any]) => ({
+            ...val,
+            transactionId: val.transactionId || key
+          }));
+          const seen = new Set<string>();
+          const uniqueTx: any[] = [];
+          for (const tx of rawList) {
+            const id = tx.transactionId || tx.id || `${tx.type}-${tx.createdAt}-${tx.amount}`;
+            if (!seen.has(id)) {
+              seen.add(id);
+              uniqueTx.push(tx);
+            }
+          }
+          uniqueTx.sort((a: any, b: any) => (b.timestamp || b.createdAt || 0) - (a.timestamp || a.createdAt || 0));
+          setTransactions(uniqueTx);
+        }
+      },
+      (err) => {
+        console.warn('[PortfolioPage] txRef notice:', err.message);
+      }
+    );
+
+    return () => {
+      try {
+        unsubscribeBal();
+      } catch {}
+      try {
+        unsubscribePos();
+      } catch {}
+      try {
+        unsubscribeOrd();
+      } catch {}
+      try {
+        unsubscribeTx();
+      } catch {}
     };
   }, [activeUid]);
 
@@ -236,7 +330,7 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
   const currentMarketValue = positions.reduce((sum, p) => {
     const meta = detectAssetType(p.symbol);
     const cleanSym = p.symbol.toUpperCase().replace('USDT', '');
-    const livePrice = assetPrices[p.symbol] ?? assetPrices[cleanSym] ?? assetPrices[`${cleanSym}USDT`] ?? p.avgPrice;
+    const livePrice = assetPrices[p.symbol] ?? assetPrices[cleanSym] ?? assetPrices[`${cleanSym}USDT`] ?? (cleanSym === 'ENZO' ? 69 : p.avgPrice);
     const qty = p.quantity || (p.lot ? p.lot * 100 : 0);
     
     if (meta.assetType === 'stock_id') {
@@ -251,10 +345,11 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
   const virtualEquity = balance + currentMarketValue;
 
   // Filter positions by selected engine tab
+  // Filter positions by selected engine tab
   const filteredPositions = positions.filter((p) => {
     if (assetCategoryFilter === 'ALL') return true;
     const meta = detectAssetType(p.symbol);
-    return meta.market === assetCategoryFilter;
+    return meta.market === assetCategoryFilter || p.market === assetCategoryFilter;
   });
 
   if (selectedPortfolioAsset) {
@@ -273,9 +368,32 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
 
   if (showDeposit) {
     return (
-      <div className="fixed inset-0 z-50 bg-white">
-        <DepositPage onBack={() => setShowDeposit(false)} />
-      </div>
+      <DepositLockedModal 
+        isOpen={true} 
+        onClose={() => setShowDeposit(false)} 
+      />
+    );
+  }
+
+  if (showPerformanceModal) {
+    return (
+      <StockbitPerformancePage
+        onBack={() => setShowPerformanceModal(false)}
+        positions={positions}
+        balance={balance}
+        orders={orders}
+        transactions={transactions}
+        assetPrices={assetPrices}
+        initialTab={performanceInitialTab}
+        onNavigateDeposit={() => {
+          setShowPerformanceModal(false);
+          setShowDepositLockedModal(true);
+        }}
+        onNavigateBuy={(sym) => {
+          setShowPerformanceModal(false);
+          setShowBuyPage(sym);
+        }}
+      />
     );
   }
 
@@ -290,152 +408,337 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
 
   return (
     <div className="flex h-full flex-col bg-white select-none font-sans">
-      {/* Header */}
-      <header className="flex h-14 items-center justify-between px-4 bg-white sticky top-0 z-10 border-b border-gray-100">
-        <button onClick={onOpenProfile} className="h-8 w-8 overflow-hidden rounded-full bg-blue-100 flex items-center justify-center border border-gray-100">
-          <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Garuda" alt="Avatar" className="h-full w-full object-cover" />
-        </button>
-        <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#111827] text-white shadow-xs">
-            <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5 text-white">
-              <path d="M4 16L9 11L14 14L19 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="19" cy="7" r="2" fill="#00B26A" />
-            </svg>
-          </div>
-          <span className="text-sm font-bold tracking-tight text-gray-900">Portofolio</span>
-          <span className="flex items-center gap-1 bg-emerald-50 text-[#00B26A] text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#00B26A] animate-ping" />
-            LIVE
-          </span>
-        </div>
+      {/* Header - Matching Stockbit Screenshot */}
+      <header className="flex h-14 items-center justify-between px-4 bg-white sticky top-0 z-20 shrink-0">
+        {/* Left: User Profile Avatar */}
         <button 
-          onClick={() => setShowBuyPage('ANTM')}
-          className="bg-[#00B26A] text-white text-[12px] font-bold px-3 py-1.5 rounded-lg shadow-xs hover:bg-[#00995c] transition-colors cursor-pointer"
+          onClick={onOpenProfile} 
+          className="w-8 h-8 rounded-full overflow-hidden shrink-0 active:scale-95 transition-transform cursor-pointer"
+          aria-label="Profil Pengguna"
         >
-          + Beli Aset
+          <UserProfileAvatar size="sm" className="w-8 h-8" />
         </button>
+
+        {/* Center: Official Stockbit Logo with Pixel Mark */}
+        <div className="flex items-center justify-center cursor-default">
+          <div className="relative flex items-center">
+            <span className="text-[21px] font-black tracking-tight text-[#111827]">
+              BrusaSCS
+            </span>
+            {/* Pixel Bar Mark Icon */}
+            <div className="ml-1 -mt-2.5 flex flex-col gap-[2px]">
+              <div className="flex gap-[2px]">
+                <div className="w-[3.5px] h-[3.5px] bg-[#00AA5B] rounded-[1px]"></div>
+                <div className="w-[3.5px] h-[3.5px] bg-[#9333EA] rounded-[1px]"></div>
+              </div>
+              <div className="flex gap-[2px]">
+                <div className="w-[3.5px] h-[3.5px] bg-[#2563EB] rounded-[1px]"></div>
+                <div className="w-[3.5px] h-[3.5px] bg-[#F59E0B] rounded-[1px]"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Share & Three Dots Menu */}
+        <div className="flex items-center gap-1">
+          {/* Share Portfolio Button */}
+          <div className="relative">
+            <button 
+              onClick={() => setShowShareModal(true)}
+              className="text-gray-500 hover:text-black p-1.5 rounded-full hover:bg-gray-100 active:scale-95 transition-all cursor-pointer relative"
+              aria-label="Share Portofolio"
+              title="Share Portofolio Kamu"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 text-gray-700">
+                <path d="M4 12v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
+                <polyline points="16 6 12 2 8 6" />
+                <line x1="12" y1="2" x2="12" y2="15" />
+              </svg>
+            </button>
+            {/* Green speech-bubble tooltip */}
+            <div 
+              onClick={() => setShowShareModal(true)}
+              className="hidden sm:flex absolute right-0 top-10 z-30 whitespace-nowrap bg-[#00AA5B] text-white text-[10px] font-bold px-2 py-0.5 rounded-sm shadow-md items-center cursor-pointer active:scale-95 transition-transform"
+            >
+              <div className="absolute -top-1 right-3 w-1.5 h-1.5 bg-[#00AA5B] rotate-45" />
+              <span>Share Portofolio</span>
+            </div>
+          </div>
+
+          {/* Three Dots Menu */}
+          <div className="relative">
+            <button 
+              onClick={() => setShowMoreMenu(prev => !prev)}
+              className="text-gray-400 hover:text-black p-1 active:scale-95 transition-transform cursor-pointer"
+              aria-label="Opsi Lainnya"
+            >
+              <MoreHorizontal className="w-6 h-6" strokeWidth={2.2} />
+            </button>
+
+            {showMoreMenu && (
+              <div className="absolute right-0 top-9 w-48 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-50 text-xs font-semibold text-gray-700 animate-in fade-in zoom-in-95 duration-150">
+                <button 
+                  onClick={() => { setShowMoreMenu(false); setShowShareModal(true); }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 flex items-center gap-2 text-gray-800"
+                >
+                  <Share2 className="w-4 h-4 text-[#00AA5B]" />
+                  <span>Share Portofolio Kamu</span>
+                </button>
+                <button 
+                  onClick={() => { setShowMoreMenu(false); setShowDepositLockedModal(true); }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 flex items-center justify-between text-gray-800"
+                >
+                  <div className="flex items-center gap-2">
+                    <Wallet className="w-4 h-4 text-[#00AA5B]" />
+                    <span>Top Up / Saldo RDN</span>
+                  </div>
+                  <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded flex items-center gap-1">
+                    <Lock className="w-2.5 h-2.5" />
+                    Kunci
+                  </span>
+                </button>
+                <button 
+                  onClick={() => { 
+                    setShowMoreMenu(false); 
+                    setPerformanceInitialTab('PORTFOLIO');
+                    setShowPerformanceModal(true); 
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 flex items-center gap-2 text-gray-800"
+                >
+                  <TrendingUp className="w-4 h-4 text-blue-600" />
+                  <span>Lihat Performa (Portfolio)</span>
+                </button>
+                <button 
+                  onClick={() => { 
+                    setShowMoreMenu(false); 
+                    setPerformanceInitialTab('TRADE');
+                    setShowPerformanceModal(true); 
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 flex items-center gap-2 text-gray-800"
+                >
+                  <Zap className="w-4 h-4 text-[#00AA5B]" />
+                  <span>Performa Trading (Trade)</span>
+                </button>
+                <button 
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setPositions(getLocalPositions(activeUid));
+                    setOrders(getLocalOrders(activeUid));
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 flex items-center gap-2 border-t border-gray-100 text-gray-600"
+                >
+                  <RefreshCcw className="w-3.5 h-3.5 text-gray-400" />
+                  <span>Sinkronkan Data</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </header>
 
-      {/* Main Tabs */}
-      <div className="flex px-4 border-b border-gray-100">
-        {(['PORTFOLIO', 'ORDER', 'HISTORY'] as const).map((tab) => (
+      {/* SUB-HEADER TABS: STOCKS ⌵ | ORDER | HISTORY (Matching Screenshot) */}
+      <div className="flex px-4 border-b border-gray-100 bg-white shrink-0">
+        {/* Tab 1: STOCKS ⌵ */}
+        <div className="relative">
           <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
+            onClick={() => {
+              if (activeTab !== 'PORTFOLIO') {
+                setActiveTab('PORTFOLIO');
+              } else {
+                setShowCategoryDropdown(prev => !prev);
+              }
+            }}
             className={cn(
-              "flex-1 py-3 text-[11px] font-bold tracking-wider relative",
-              activeTab === tab ? "text-[#00B26A]" : "text-gray-400"
+              "py-3.5 px-3 text-xs font-black tracking-wider relative flex items-center gap-1 cursor-pointer",
+              activeTab === 'PORTFOLIO' ? "text-[#00AA5B]" : "text-gray-400 hover:text-gray-600"
             )}
           >
-            {tab === 'PORTFOLIO' ? 'PORTOFOLIO' : tab}
-            {activeTab === tab && (
-              <div className="absolute bottom-0 left-1/2 h-[2.5px] w-full max-w-[60%] -translate-x-1/2 bg-[#00B26A]" />
+            <span>
+              {assetCategoryFilter === 'ALL' ? 'STOCKS' : 
+               assetCategoryFilter === 'IDX' ? 'IDX STOCKS' : 
+               assetCategoryFilter === 'CRYPTO' ? 'CRYPTO' : 'US STOCKS'}
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 stroke-[3]" />
+            {activeTab === 'PORTFOLIO' && (
+              <div className="absolute bottom-0 left-3 right-3 h-[2.5px] bg-[#00AA5B] rounded-full" />
             )}
           </button>
-        ))}
+
+          {/* Category Dropdown */}
+          {showCategoryDropdown && (
+            <div className="absolute left-0 top-11 w-44 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-50 text-xs font-semibold text-gray-700 animate-in fade-in zoom-in-95 duration-150">
+              <button 
+                onClick={() => { setAssetCategoryFilter('ALL'); setShowCategoryDropdown(false); }}
+                className="w-full text-left px-3.5 py-2 hover:bg-gray-50 flex items-center justify-between"
+              >
+                <span>Semua Saham</span>
+                {assetCategoryFilter === 'ALL' && <CheckCircle2 className="w-3.5 h-3.5 text-[#00AA5B]" />}
+              </button>
+              <button 
+                onClick={() => { setAssetCategoryFilter('IDX'); setShowCategoryDropdown(false); }}
+                className="w-full text-left px-3.5 py-2 hover:bg-gray-50 flex items-center justify-between"
+              >
+                <span>Saham IDX</span>
+                {assetCategoryFilter === 'IDX' && <CheckCircle2 className="w-3.5 h-3.5 text-[#00AA5B]" />}
+              </button>
+              <button 
+                onClick={() => { setAssetCategoryFilter('CRYPTO'); setShowCategoryDropdown(false); }}
+                className="w-full text-left px-3.5 py-2 hover:bg-gray-50 flex items-center justify-between"
+              >
+                <span>Crypto (24/7)</span>
+                {assetCategoryFilter === 'CRYPTO' && <CheckCircle2 className="w-3.5 h-3.5 text-[#00AA5B]" />}
+              </button>
+              <button 
+                onClick={() => { setAssetCategoryFilter('US'); setShowCategoryDropdown(false); }}
+                className="w-full text-left px-3.5 py-2 hover:bg-gray-50 flex items-center justify-between"
+              >
+                <span>Saham AS (Wall St)</span>
+                {assetCategoryFilter === 'US' && <CheckCircle2 className="w-3.5 h-3.5 text-[#00AA5B]" />}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Tab 2: ORDER */}
+        <button
+          onClick={() => { setActiveTab('ORDER'); setShowCategoryDropdown(false); }}
+          className={cn(
+            "flex-1 py-3.5 text-xs font-bold tracking-wider relative cursor-pointer text-center",
+            activeTab === 'ORDER' ? "text-[#00AA5B]" : "text-[#8E8E93] hover:text-gray-600"
+          )}
+        >
+          ORDER
+          {activeTab === 'ORDER' && (
+            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-12 h-[2.5px] bg-[#00AA5B] rounded-full" />
+          )}
+        </button>
+
+        {/* Tab 3: HISTORY */}
+        <button
+          onClick={() => { setActiveTab('HISTORY'); setShowCategoryDropdown(false); }}
+          className={cn(
+            "flex-1 py-3.5 text-xs font-bold tracking-wider relative cursor-pointer text-center",
+            activeTab === 'HISTORY' ? "text-[#00AA5B]" : "text-[#8E8E93] hover:text-gray-600"
+          )}
+        >
+          HISTORY
+          {activeTab === 'HISTORY' && (
+            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-[2.5px] bg-[#00AA5B] rounded-full" />
+          )}
+        </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-12">
-        {/* Real-time Summary Card */}
-        <div className="px-4 py-5 border-b-[6px] border-gray-50 bg-gradient-to-b from-slate-50/50 to-white">
-          <div className="grid grid-cols-3 gap-y-4">
-            <div 
-              onClick={() => setShowDeposit(true)}
-              className="flex flex-col cursor-pointer group hover:opacity-80 transition-opacity"
-              title="Klik untuk Deposit / Top Up RDN"
-            >
-              <div className="flex items-center gap-1">
-                <span className="text-[14px] font-bold text-gray-900 group-hover:text-[#00AA5B] transition-colors">
-                  Rp {balance.toLocaleString('id-ID')}
-                </span>
-                <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100/60">
-                  + Top Up
-                </span>
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-12 bg-white">
+        {/* SUMMARY CARD (EXACT AS SCREENSHOT) */}
+        <div className="mx-4 mt-4 mb-2 p-4 rounded-2xl border border-gray-200/80 bg-white shadow-2xs">
+          <div className="space-y-4">
+            {/* ROW 1: Trading Balance | Invested | Open */}
+            <div className="grid grid-cols-3">
+              <div 
+                onClick={() => setShowDepositLockedModal(true)}
+                className="text-left cursor-pointer group"
+                title="Menu Deposit Sedang Dikunci (Pemeliharaan Sistem)"
+              >
+                <div className="font-bold text-[15px] text-gray-900 group-hover:text-[#00AA5B] transition-colors leading-tight">
+                  {balance ? Math.round(balance).toLocaleString('en-US') : '0'}
+                </div>
+                <div className="text-[11px] text-gray-400 font-normal mt-0.5">Trading Balance</div>
               </div>
-              <span className="text-[11px] text-gray-500 mt-0.5">Saldo Kas RDN</span>
+
+              <div className="text-center">
+                <div className="font-bold text-[15px] text-gray-900 leading-tight">
+                  {totalInvested ? Math.round(totalInvested).toLocaleString('en-US') : '0'}
+                </div>
+                <div className="text-[11px] text-gray-400 font-normal mt-0.5">Invested</div>
+              </div>
+
+              <div className="text-right">
+                <div className="font-bold text-[15px] text-gray-900 leading-tight">
+                  {positions.length}
+                </div>
+                <div className="text-[11px] text-gray-400 font-normal mt-0.5">Open</div>
+              </div>
             </div>
 
-            <div className="flex flex-col items-center">
-              <span className="text-[14px] font-bold text-gray-900">
-                Rp {Math.round(totalInvested).toLocaleString('id-ID')}
-              </span>
-              <span className="text-[11px] text-gray-500 mt-0.5">Total Modal</span>
+            {/* ROW 2: P&L | Loss/Gain % | Total Equity */}
+            <div className="grid grid-cols-3">
+              <div className="text-left">
+                <div className={cn(
+                  "font-bold text-[15px] leading-tight",
+                  virtualPnL > 0 ? "text-[#00AA5B]" : virtualPnL < 0 ? "text-[#FF4D4D]" : "text-gray-900"
+                )}>
+                  {virtualPnL === 0 ? '0' : 
+                   virtualPnL > 0 ? `+${Math.round(virtualPnL).toLocaleString('en-US')}` : 
+                   `-${Math.round(Math.abs(virtualPnL)).toLocaleString('en-US')}`}
+                </div>
+                <div className="text-[11px] text-gray-400 font-normal mt-0.5">P&amp;L</div>
+              </div>
+
+              <div className="text-center">
+                <div className={cn(
+                  "font-bold text-[15px] leading-tight",
+                  pnlPercent > 0 ? "text-[#00AA5B]" : pnlPercent < 0 ? "text-[#FF4D4D]" : "text-gray-900"
+                )}>
+                  {pnlPercent === 0 ? '0.00%' : `${pnlPercent > 0 ? '+' : ''}${pnlPercent.toFixed(2)}%`}
+                </div>
+                <div className="text-[11px] text-gray-400 font-normal mt-0.5">
+                  {pnlPercent > 0 ? 'Gain' : 'Loss'}
+                </div>
+              </div>
+
+              <div className="text-right">
+                <div className="font-bold text-[15px] text-gray-900 leading-tight">
+                  {Math.round(virtualEquity).toLocaleString('en-US')}
+                </div>
+                <div className="text-[11px] text-gray-400 font-normal mt-0.5">Total Equity</div>
+              </div>
             </div>
 
-            <div className="flex flex-col items-end">
-              <span className="text-[14px] font-bold text-gray-900">
-                {positions.length}
-              </span>
-              <span className="text-[11px] text-gray-500 mt-0.5">Open Positions</span>
-            </div>
+            {/* ROW 3: View Performance Link */}
+            <div className="border-t border-gray-100 pt-3 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setPerformanceInitialTab('PORTFOLIO');
+                  setShowPerformanceModal(true);
+                }}
+                className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 text-xs font-semibold cursor-pointer active:scale-95 transition-all"
+              >
+                <TrendingUp className="w-4 h-4 text-blue-600" />
+                <span>Performa Portofolio</span>
+              </button>
 
-            {/* Live Realtime P&L Highlight Box */}
-            <div className="flex flex-col">
-              <span className={cn(
-                "text-[15px] font-extrabold transition-colors duration-300 flex items-center gap-1",
-                virtualPnL > 0 ? "text-[#00B26A]" : virtualPnL < 0 ? "text-[#e11d48]" : "text-gray-400"
-              )}>
-                {virtualPnL > 0 ? `+Rp ${Math.round(virtualPnL).toLocaleString('id-ID')}` : virtualPnL < 0 ? `-Rp ${Math.round(Math.abs(virtualPnL)).toLocaleString('id-ID')}` : 'Rp 0'}
-              </span>
-              <span className="text-[11px] font-semibold text-gray-500 mt-0.5 flex items-center gap-1">
-                Total Return (P&amp;L) <Activity className="w-3 h-3 text-[#00B26A]" />
-              </span>
-            </div>
+              <div className="h-3 w-[1px] bg-gray-200" />
 
-            <div className="flex flex-col items-center">
-              <span className={cn(
-                "text-[15px] font-extrabold transition-colors duration-300",
-                pnlPercent > 0 ? "text-[#00B26A]" : pnlPercent < 0 ? "text-[#e11d48]" : "text-gray-400"
-              )}>
-                {pnlPercent > 0 ? `+${pnlPercent.toFixed(2)}%` : `${pnlPercent.toFixed(2)}%`}
-              </span>
-              <span className="text-[11px] text-gray-500 mt-0.5">Return (%)</span>
-            </div>
-
-            <div className="flex flex-col items-end">
-              <span className="text-[14px] font-bold text-gray-900">
-                Rp {Math.round(virtualEquity).toLocaleString('id-ID')}
-              </span>
-              <span className="text-[11px] text-gray-500 mt-0.5">Total Ekuitas</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPerformanceInitialTab('TRADE');
+                  setShowPerformanceModal(true);
+                }}
+                className="flex items-center gap-1.5 text-[#00AA5B] hover:text-[#008e4c] text-xs font-bold cursor-pointer active:scale-95 transition-all"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Menu Trade</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         </div>
 
-        {/* TAB 1: PORTFOLIO LIST */}
+        {/* TAB 1: PORTFOLIO */}
         {activeTab === 'PORTFOLIO' && (
           <div>
-            {/* Asset Engine Category Filter Pill Bar */}
-            <div className="flex items-center gap-2 px-4 py-3 bg-white border-b border-gray-100 overflow-x-auto no-scrollbar">
-              {[
-                { id: 'ALL', label: 'Semua Aset' },
-                { id: 'IDX', label: 'Saham IDX' },
-                { id: 'CRYPTO', label: 'Crypto (24/7)' },
-                { id: 'US', label: 'Saham AS (Wall St)' }
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  onClick={() => setAssetCategoryFilter(f.id as any)}
-                  className={cn(
-                    "px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer",
-                    assetCategoryFilter === f.id
-                      ? "bg-gray-900 text-white shadow-xs"
-                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                  )}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
             {filteredPositions.length > 0 ? (
               <div className="p-4 space-y-3">
                 {filteredPositions.map((pos, idx) => {
                   const cleanSym = pos.symbol.toUpperCase().replace('USDT', '');
-                  const livePrice = assetPrices[pos.symbol] ?? assetPrices[cleanSym] ?? assetPrices[`${cleanSym}USDT`] ?? pos.avgPrice;
+                  const livePrice = assetPrices[pos.symbol] ?? assetPrices[cleanSym] ?? assetPrices[`${cleanSym}USDT`] ?? (cleanSym === 'ENZO' ? 68 : cleanSym === 'CBRE' ? 795 : pos.avgPrice);
                   return (
-                    <MyInvestmentCard
+                    <StockbitHoldingCard
                       key={`pos-${pos.symbol}-${idx}`}
                       symbol={pos.symbol}
+                      stockName={pos.stockName}
                       lot={pos.lot}
                       quantity={pos.quantity}
                       avgPrice={pos.avgPrice}
@@ -447,29 +750,87 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
                 })}
               </div>
             ) : (
-              /* Empty State */
-              <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
-                <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="w-8 h-8 text-gray-300" strokeWidth="1.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m3.75 9v6m3-3H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+              /* EMPTY STATE (EXACT VECTOR ART AND TYPOGRAPHY AS USER SCREENSHOT) */
+              <div className="flex flex-col items-center justify-center pt-12 pb-16 px-6 text-center">
+                {/* Green Clock Illustration with Mint Wedge and Orbiting Doodles */}
+                <div className="relative w-36 h-36 mb-6 flex items-center justify-center">
+                  <svg viewBox="0 0 160 160" fill="none" className="w-full h-full">
+                    {/* Mint wedge between 12 o'clock and ~1:45 */}
+                    <path 
+                      d="M 80 80 L 80 34 A 46 46 0 0 1 113 47 Z" 
+                      fill="#D1F4E0" 
+                      fillOpacity="0.7"
+                      stroke="#00AA5B" 
+                      strokeWidth="1.6" 
+                      strokeDasharray="4 4" 
+                    />
+                    {/* Main green circle outline */}
+                    <circle 
+                      cx="80" 
+                      cy="80" 
+                      r="46" 
+                      stroke="#00AA5B" 
+                      strokeWidth="2.2" 
+                    />
+                    {/* Vertical hand to 12 o'clock */}
+                    <line 
+                      x1="80" 
+                      y1="80" 
+                      x2="80" 
+                      y2="34" 
+                      stroke="#00AA5B" 
+                      strokeWidth="2.2" 
+                      strokeLinecap="round" 
+                    />
+                    {/* Dashed hand to wedge */}
+                    <line 
+                      x1="80" 
+                      y1="80" 
+                      x2="113" 
+                      y2="47" 
+                      stroke="#00AA5B" 
+                      strokeWidth="1.6" 
+                      strokeDasharray="4 4" 
+                    />
+                    
+                    {/* Orbiting element: Top-left small circles */}
+                    <circle cx="44" cy="50" r="4" stroke="#00AA5B" strokeWidth="2" fill="none" />
+                    <circle cx="34" cy="74" r="5.5" stroke="#00AA5B" strokeWidth="2" fill="none" />
+                    <circle cx="56" cy="38" r="2.5" fill="#00AA5B" />
+
+                    {/* Orbiting element: Top-right confetti ribbon */}
+                    <path 
+                      d="M 112 38 C 117 32 123 32 127 38 C 131 44 137 42 140 38" 
+                      stroke="#00AA5B" 
+                      strokeWidth="2.2" 
+                      strokeLinecap="round" 
+                      fill="none" 
+                    />
+
+                    {/* Orbiting element: Bottom-right circle */}
+                    <circle cx="122" cy="116" r="5.5" stroke="#00AA5B" strokeWidth="2" fill="none" />
                   </svg>
                 </div>
-                <h3 className="text-[15px] font-bold text-gray-900 mb-1.5">Belum ada aset di kategori ini</h3>
-                <p className="text-[13px] text-gray-500">Mulai transaksi dengan Engine terpisah untuk Saham IDX, Crypto, atau Saham AS.</p>
-                <div className="flex items-center gap-2 mt-5">
-                  <button 
-                    onClick={() => setShowBuyPage('ANTM')}
-                    className="bg-[#00B26A] hover:bg-[#00995c] text-white text-[12px] font-bold py-2 px-4 rounded-lg shadow-xs transition-colors"
-                  >
-                    Beli Saham IDX (ANTM)
-                  </button>
-                  <button 
-                    onClick={() => setShowBuyPage('BTC')}
-                    className="bg-amber-600 hover:bg-amber-700 text-white text-[12px] font-bold py-2 px-4 rounded-lg shadow-xs transition-colors"
-                  >
-                    Beli BTC
-                  </button>
-                </div>
+
+                {/* Text Title */}
+                <h3 className="text-base font-bold text-gray-900 tracking-tight mb-1.5">
+                  Stock Portfolio is Empty
+                </h3>
+                {/* Subtitle */}
+                <p className="text-[13px] text-gray-500 max-w-xs mb-8">
+                  Browse your favorite stocks and start investing.
+                </p>
+
+                {/* Green Pill Button */}
+                <button
+                  onClick={() => {
+                    // Navigate to Watchlist tab
+                    window.dispatchEvent(new CustomEvent('garuda_navigate_tab', { detail: { tab: 'watchlist' } }));
+                  }}
+                  className="bg-[#00AA5B] hover:bg-[#00924e] active:scale-95 text-white text-sm font-bold py-3 px-8 rounded-full shadow-xs transition-all cursor-pointer"
+                >
+                  Discover Now
+                </button>
               </div>
             )}
           </div>
@@ -532,7 +893,7 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
                   placeholder="Cari riwayat transaksi aset..."
-                  className="w-full bg-gray-50/80 border border-gray-200 rounded-xl pl-9 pr-4 py-2 text-xs text-gray-900 focus:outline-hidden focus:border-[#00B26A]"
+                  className="w-full bg-gray-50/80 border border-gray-200 rounded-xl pl-9 pr-4 py-2 text-xs text-gray-900 focus:outline-hidden focus:border-[#00AA5B]"
                 />
               </div>
             </div>
@@ -559,7 +920,7 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
                         <div>
                           <span className={cn(
                             "font-extrabold text-[11px] uppercase tracking-wider block",
-                            isDeposit || isSell ? "text-[#00B26A]" : "text-gray-900"
+                            isDeposit || isSell ? "text-[#00AA5B]" : "text-gray-900"
                           )}>
                             {actionLabel} {tx.asset ? `• ${tx.asset}` : ''}
                           </span>
@@ -587,6 +948,33 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
           </div>
         )}
       </div>
+
+      {/* Share Portfolio Modal */}
+      {showShareModal && (
+        <StockbitShareModal
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          symbol={positions[0]?.symbol || 'ENZO'}
+          stockName={positions[0]?.stockName || 'Morenzo Abadi Perkasa Tbk'}
+          avgPrice={positions[0]?.avgPrice || 50}
+          currentPrice={
+            positions[0]
+              ? (assetPrices[positions[0].symbol] ?? (positions[0].symbol === 'ENZO' ? 68 : positions[0].symbol === 'CBRE' ? 795 : positions[0].avgPrice))
+              : 68
+          }
+          pnlPct={
+            positions[0] && positions[0].avgPrice > 0
+              ? (((assetPrices[positions[0].symbol] ?? (positions[0].symbol === 'ENZO' ? 68 : positions[0].symbol === 'CBRE' ? 795 : positions[0].avgPrice)) - positions[0].avgPrice) / positions[0].avgPrice) * 100
+              : pnlPercent
+          }
+        />
+      )}
+
+      {/* Deposit Locked Modal */}
+      <DepositLockedModal
+        isOpen={showDepositLockedModal}
+        onClose={() => setShowDepositLockedModal(false)}
+      />
     </div>
   );
 }

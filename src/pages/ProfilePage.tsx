@@ -20,7 +20,9 @@ import { DepositPage } from './DepositPage';
 import { QRCodeSVG } from 'qrcode.react';
 import { LOGO_JAGO } from '../lib/depositLogos';
 import { AvatarSelectorModal, UserProfileAvatar } from '../components/AvatarSelectorModal';
-import { creditDepositToUser } from '../lib/depositManager';
+import { DepositLockedModal } from '../components/DepositLockedModal';
+import { creditDepositToUser, getLocalBalance, setLocalBalance, getLocalTransactions } from '../lib/depositManager';
+import { getLocalProfile, saveUserProfile, setLocalProfile } from '../lib/profileManager';
 
 type ProfilePageProps = {
   onClose: () => void;
@@ -52,11 +54,10 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [balance, setBalance] = useState<number>(0);
+  const activeUid = user ? user.uid : (localStorage.getItem('pstock_active_uid') || 'demo_user');
+  const [balance, setBalance] = useState<number>(() => getLocalBalance(activeUid));
   const [rdnCopied, setRdnCopied] = useState(false);
   const [userPosts, setUserPosts] = useState<any[]>([]);
-
-  const activeUid = user ? user.uid : 'demo_user';
 
   // Dynamic RDN generator based on User ID
   const generateRdnNumber = (uid: string) => {
@@ -73,22 +74,45 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
   const defaultDisplayName = isDewanggaUser ? 'Brusa Sekuritas' : (user?.displayName || (user?.email ? user.email.split('@')[0] : 'Investor'));
   const defaultUsername = isDewanggaUser ? 'BrusaSekuritas' : (user?.email ? user.email.split('@')[0] : 'investor_user');
 
+  const cachedProfile = getLocalProfile(activeUid);
+
   // Profile editable fields
-  const [displayName, setDisplayName] = useState(defaultDisplayName);
-  const [username, setUsername] = useState(defaultUsername);
+  const [displayName, setDisplayName] = useState(() => cachedProfile?.displayName || defaultDisplayName);
+  const [username, setUsername] = useState(() => cachedProfile?.username || defaultUsername);
   const [rdnNumber, setRdnNumber] = useState<string>(() => generateRdnNumber(activeUid));
-  const [website, setWebsite] = useState('');
-  const [biography, setBiography] = useState('');
-  const [gender, setGender] = useState('Laki-laki');
+  const [website, setWebsite] = useState(() => cachedProfile?.website || '');
+  const [biography, setBiography] = useState(() => cachedProfile?.biography || '');
+  const [gender, setGender] = useState(() => cachedProfile?.gender || 'Laki-laki');
   const [activeTab, setActiveTab] = useState('Ideas');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Avatar Modal & Custom Avatar state
-  const [avatarId, setAvatarId] = useState<string>('avatar_1');
-  const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(null);
+  const [avatarId, setAvatarId] = useState<string>(() => cachedProfile?.avatarId || 'avatar_1');
+  const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(() => cachedProfile?.photoUrl || null);
   const [showAvatarModal, setShowAvatarModal] = useState<boolean>(false);
 
+  // Synchronize profile changes across components
+  useEffect(() => {
+    const handleProfileChange = (e: any) => {
+      if (e.detail?.uid === activeUid && e.detail?.profile) {
+        const p = e.detail.profile;
+        if (p.avatarId) setAvatarId(p.avatarId);
+        if (p.photoUrl !== undefined) setCustomPhotoUrl(p.photoUrl);
+        if (p.displayName) setDisplayName(p.displayName);
+        if (p.username) setUsername(p.username);
+        if (p.website !== undefined) setWebsite(p.website);
+        if (p.biography !== undefined) setBiography(p.biography);
+        if (p.gender) setGender(p.gender);
+      }
+    };
+    window.addEventListener('garuda_profile_changed' as any, handleProfileChange);
+    return () => {
+      window.removeEventListener('garuda_profile_changed' as any, handleProfileChange);
+    };
+  }, [activeUid]);
+
   // QR Deposit Modal state
+  const [showDepositLockedModal, setShowDepositLockedModal] = useState(false);
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [depositAmount, setDepositAmount] = useState<number>(500000);
   const [activeTx, setActiveTx] = useState<{
@@ -108,7 +132,7 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
   // Transaction History Modal state
   const [showHistory, setShowHistory] = useState(false);
   const [historyTab, setHistoryTab] = useState<'deposit' | 'withdrawal'>('deposit');
-  const [txHistoryList, setTxHistoryList] = useState<any[]>([]);
+  const [txHistoryList, setTxHistoryList] = useState<any[]>(() => getLocalTransactions(activeUid));
 
   // Bank account state
   const [bankAccount, setBankAccount] = useState({
@@ -117,25 +141,57 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
     accountHolder: defaultDisplayName
   });
 
+  // Listen to local balance & transactions events
   useEffect(() => {
+    const handleBal = (e: any) => {
+      if (e.detail?.uid === activeUid && typeof e.detail?.balance === 'number') {
+        setBalance(e.detail.balance);
+      }
+    };
+    const handleTxs = (e: any) => {
+      if (e.detail?.uid === activeUid && Array.isArray(e.detail?.transactions)) {
+        setTxHistoryList(e.detail.transactions);
+      }
+    };
+    window.addEventListener('garuda_balance_changed' as any, handleBal);
+    window.addEventListener('garuda_txs_changed' as any, handleTxs);
+    return () => {
+      window.removeEventListener('garuda_balance_changed' as any, handleBal);
+      window.removeEventListener('garuda_txs_changed' as any, handleTxs);
+    };
+  }, [activeUid]);
+
+  useEffect(() => {
+    if (!activeUid || activeUid === 'demo_user' || !auth.currentUser) return;
+
     // 1. Balance Listener
     const balanceRef = ref(db, `users/${activeUid}/balance`);
-    const unsubscribeBalance = onValue(balanceRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const val = snapshot.val();
-        setBalance(typeof val === 'number' ? val : Number(val) || 0);
-      } else {
-        const initialBalance = 0;
-        set(balanceRef, initialBalance).catch(console.error);
-        setBalance(initialBalance);
+    const unsubscribeBalance = onValue(
+      balanceRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const val = snapshot.val();
+          const numVal = typeof val === 'number' ? val : Number(val) || 0;
+          setBalance(numVal);
+          setLocalBalance(activeUid, numVal);
+        } else {
+          const initialBalance = 0;
+          set(balanceRef, initialBalance).catch((err) => console.warn('[ProfilePage] balance init notice:', err.message));
+          setBalance(initialBalance);
+          setLocalBalance(activeUid, initialBalance);
+        }
+      },
+      (err) => {
+        console.warn('[ProfilePage] balanceRef notice:', err.message);
       }
-    });
+    );
 
     // 2. Profile Data
     const profileRef = ref(db, `users/${activeUid}/profileData`);
     get(profileRef).then((snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.val();
+        setLocalProfile(activeUid, data);
         if (data.displayName) setDisplayName(data.displayName);
         else if (isDewanggaUser) setDisplayName('Brusa Sekuritas');
         else if (user?.displayName) setDisplayName(user.displayName);
@@ -162,97 +218,129 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
           if (user?.email) setUsername(user.email.split('@')[0]);
         }
       }
-    }).catch(console.error);
+    }).catch((err) => console.warn('[ProfilePage] get profile notice:', err.message));
 
     // 3. Transactions History Listener
     const txRef = ref(db, `users/${activeUid}/transactions`);
-    const unsubscribeTx = onValue(txRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        const rawList = Object.entries(data).map(([key, val]: [string, any]) => ({
-          ...val,
-          id: val?.transactionId || key
-        }));
-        const seen = new Set<string>();
-        const uniqueTx: any[] = [];
-        for (const tx of rawList) {
-          const id = tx.id || tx.transactionId || `${tx.type}-${tx.createdAt}-${tx.amount}`;
-          if (!seen.has(id)) {
-            seen.add(id);
-            uniqueTx.push(tx);
+    const unsubscribeTx = onValue(
+      txRef, 
+      (snapshot) => {
+        const localList = getLocalTransactions(activeUid);
+        const map = new Map<string, any>();
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          const rawList = Object.entries(data).map(([key, val]: [string, any]) => ({
+            ...val,
+            id: val?.transactionId || key
+          }));
+          for (const tx of rawList) {
+            const id = tx.id || tx.transactionId || `${tx.type}-${tx.createdAt}-${tx.amount}`;
+            if (id) map.set(id, tx);
           }
         }
-        uniqueTx.sort((a, b) => (b.createdAt || b.timestamp || 0) - (a.createdAt || a.timestamp || 0));
+        for (const tx of localList) {
+          const id = tx.id || tx.transactionId || `${tx.type}-${tx.createdAt}-${tx.amount}`;
+          if (id && !map.has(id)) {
+            map.set(id, tx);
+          }
+        }
+        const uniqueTx = Array.from(map.values()).sort(
+          (a, b) => (b.createdAt || b.timestamp || 0) - (a.createdAt || a.timestamp || 0)
+        );
         setTxHistoryList(uniqueTx);
-      } else {
-        setTxHistoryList([]);
+      },
+      (err) => {
+        console.warn('[ProfilePage] txRef notice:', err.message);
       }
-    });
+    );
 
     // 4. User Posts Listener
     const postsRef = ref(db, 'posts');
-    const unsubscribePosts = onValue(postsRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        const list = Object.entries(data)
-          .map(([key, val]: [string, any]) => ({ id: key, ...val }))
-          .filter(p => 
-            p.authorUid === activeUid || 
-            p.authorUid === user?.uid || 
-            p.author === username ||
-            (activeUid === 'dewanggamiliarder' && (p.author === 'dewanggamiliarder' || p.author === 'BrusaSekuritas'))
-          )
-          .reverse();
-        setUserPosts(list);
-      } else {
-        setUserPosts([]);
+    const unsubscribePosts = onValue(
+      postsRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          const list = Object.entries(data)
+            .map(([key, val]: [string, any]) => ({ id: key, ...val }))
+            .filter(p => 
+              p.authorUid === activeUid || 
+              p.authorUid === user?.uid || 
+              p.author === username ||
+              (activeUid === 'dewanggamiliarder' && (p.author === 'dewanggamiliarder' || p.author === 'BrusaSekuritas'))
+            )
+            .reverse();
+          setUserPosts(list);
+        } else {
+          setUserPosts([]);
+        }
+      },
+      (err) => {
+        console.warn('[ProfilePage] postsRef notice:', err.message);
       }
-    });
+    );
 
     return () => {
-      unsubscribeBalance();
-      unsubscribeTx();
-      unsubscribePosts();
+      try {
+        unsubscribeBalance();
+      } catch {}
+      try {
+        unsubscribeTx();
+      } catch {}
+      try {
+        unsubscribePosts();
+      } catch {}
     };
   }, [activeUid]);
 
   // Real-time listener for active deposit transaction settlement
   useEffect(() => {
-    if (!activeTx?.transactionId || activeTx.status === 'completed') return;
+    if (!activeTx?.transactionId || activeTx.status === 'completed' || !auth.currentUser) return;
 
     const txRef = ref(db, `depositTransactions/${activeTx.transactionId}`);
-    const unsubscribe = onValue(txRef, async (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        const isSuccess = data.status === 'completed' || data.status === 'sukses';
-        if (isSuccess) {
-          const amount = Number(data.amount) || Number(data.nominal) || 0;
-          if (amount > 0 && !data.credited) {
-            await creditDepositToUser(
-              activeUid,
-              activeTx.transactionId,
-              amount,
-              {
-                description: 'Deposit QR Bank Jago (Sukses)',
-                source: 'bank_jago',
-                completedAt: data.completedAt || Date.now()
-              }
-            );
+    const unsubscribe = onValue(
+      txRef, 
+      async (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          const isSuccess = data.status === 'completed' || data.status === 'sukses';
+          if (isSuccess) {
+            const amount = Number(data.amount) || Number(data.nominal) || 0;
+            if (amount > 0 && !data.credited) {
+              await creditDepositToUser(
+                activeUid,
+                activeTx.transactionId,
+                amount,
+                {
+                  description: 'Deposit QR Bank Jago (Sukses)',
+                  source: 'bank_jago',
+                  completedAt: data.completedAt || Date.now()
+                }
+              );
+            }
+            setActiveTx(prev => prev ? { ...prev, status: 'completed' } : null);
+            setSimSuccess(`Deposit Berhasil! Saldo bertambah Rp ${amount.toLocaleString('id-ID')}`);
           }
-          setActiveTx(prev => prev ? { ...prev, status: 'completed' } : null);
-          setSimSuccess(`Deposit Berhasil! Saldo bertambah Rp ${amount.toLocaleString('id-ID')}`);
         }
+      },
+      (err) => {
+        console.warn('[ProfilePage] depositTransactions notice:', err.message);
       }
-    });
+    );
 
-    return () => unsubscribe();
+    return () => {
+      try {
+        unsubscribe();
+      } catch {}
+    };
   }, [activeTx?.transactionId, activeTx?.status, activeUid]);
 
   const syncPostsAuthorProfile = async (newUsername: string, newDisplayName: string, newAvatarId?: string, newPhoto?: string | null) => {
     try {
+      if (!auth.currentUser) return;
       const postsRef = ref(db, 'posts');
-      const snap = await get(postsRef);
-      if (snap.exists()) {
+      const snap = await get(postsRef).catch(() => null);
+      if (snap && snap.exists()) {
         const posts = snap.val();
         const updates: Record<string, any> = {};
         for (const [key, val] of Object.entries<any>(posts)) {
@@ -263,21 +351,21 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
             val.author === 'dewanggamiliarder' ||
             val.author === 'BrusaSekuritas'
           ) {
-            updates[`posts/${key}/author`] = newUsername;
-            updates[`posts/${key}/authorName`] = newDisplayName;
-            if (newAvatarId) updates[`posts/${key}/avatarId`] = newAvatarId;
-            if (newPhoto !== undefined) updates[`posts/${key}/photoUrl`] = newPhoto;
-            if (newPhoto !== undefined) updates[`posts/${key}/avatar`] = newPhoto || null;
+            updates[`${key}/author`] = newUsername;
+            updates[`${key}/authorName`] = newDisplayName;
+            if (newAvatarId) updates[`${key}/avatarId`] = newAvatarId;
+            if (newPhoto !== undefined) updates[`${key}/photoUrl`] = newPhoto;
+            if (newPhoto !== undefined) updates[`${key}/avatar`] = newPhoto || null;
             const isVip = newUsername.toLowerCase() === 'brusasekuritas' || newUsername.toLowerCase() === 'dewanggamiliarder';
-            updates[`posts/${key}/isVerified`] = isVip || val.isVerified;
+            updates[`${key}/isVerified`] = isVip || val.isVerified;
           }
         }
         if (Object.keys(updates).length > 0) {
-          await update(ref(db), updates);
+          await update(ref(db, 'posts'), updates).catch(() => {});
         }
       }
-    } catch (e) {
-      console.error('Error syncing posts author profile:', e);
+    } catch {
+      // Ignored non-critical background sync
     }
   };
 
@@ -285,15 +373,13 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
     setAvatarId(newAvatarId);
     setCustomPhotoUrl(newPhotoUrl);
     try {
-      const profileRef = ref(db, `users/${activeUid}/profileData`);
-      await update(profileRef, {
+      await saveUserProfile(activeUid, {
         avatarId: newAvatarId,
-        photoUrl: newPhotoUrl,
-        updatedAt: serverTimestamp()
+        photoUrl: newPhotoUrl
       });
-      await syncPostsAuthorProfile(username || defaultUsername, displayName || defaultDisplayName, newAvatarId, newPhotoUrl);
-    } catch (e) {
-      console.error("Failed to update avatar:", e);
+      syncPostsAuthorProfile(username || defaultUsername, displayName || defaultDisplayName, newAvatarId, newPhotoUrl).catch(() => {});
+    } catch {
+      // Local state is already updated and saved
     }
   };
 
@@ -305,24 +391,21 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
     }
 
     try {
-      const profileRef = ref(db, `users/${activeUid}/profileData`);
       const targetDisplayName = displayName.trim() || defaultDisplayName;
-      await update(profileRef, {
+      await saveUserProfile(activeUid, {
         displayName: targetDisplayName,
         username: cleanUsername,
         website: website.trim(),
         biography: biography.trim(),
         gender,
         avatarId,
-        photoUrl: customPhotoUrl,
-        updatedAt: serverTimestamp()
+        photoUrl: customPhotoUrl
       });
       setUsername(cleanUsername);
-      await syncPostsAuthorProfile(cleanUsername, targetDisplayName, avatarId, customPhotoUrl);
+      syncPostsAuthorProfile(cleanUsername, targetDisplayName, avatarId, customPhotoUrl).catch(() => {});
       alert(`Username berhasil diubah menjadi @${cleanUsername}!`);
       setSubView('menu');
-    } catch (err) {
-      console.error('Failed to save profile:', err);
+    } catch (err: any) {
       alert('Gagal menyimpan profil: ' + (err instanceof Error ? err.message : 'Terjadi kesalahan'));
     }
   };
@@ -334,7 +417,7 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
   };
 
   const handleDeposit = () => {
-    setSubView('deposit');
+    setShowDepositLockedModal(true);
   };
 
   const handleCreateDepositQR = async () => {
@@ -357,9 +440,9 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
     };
 
     try {
-      await set(ref(db, `depositTransactions/${transactionId}`), txData);
-    } catch (e) {
-      console.error("Failed to create deposit transaction in Firebase:", e);
+      await set(ref(db, `depositTransactions/${transactionId}`), txData).catch(() => {});
+    } catch {
+      // Ignored
     }
 
     setActiveTx({
@@ -402,8 +485,8 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
       setBankJagoBalance(prev => Math.max(0, prev - activeTx.amount));
       
       // Update deposit transaction
-      await set(ref(db, `depositTransactions/${activeTx.transactionId}/status`), 'completed');
-      await set(ref(db, `depositTransactions/${activeTx.transactionId}/completedAt`), Date.now());
+      await set(ref(db, `depositTransactions/${activeTx.transactionId}/status`), 'completed').catch(() => {});
+      await set(ref(db, `depositTransactions/${activeTx.transactionId}/completedAt`), Date.now()).catch(() => {});
 
       // Also record in Project 2 format for sync, marked as already credited
       const project2TxData = {
@@ -418,7 +501,7 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
         creditedToGaruda: true,
         timestamp: Date.now()
       };
-      await set(ref(db, `pengguna/${activeUid}/transaksi/${activeTx.transactionId}`), project2TxData);
+      await set(ref(db, `pengguna/${activeUid}/transaksi/${activeTx.transactionId}`), project2TxData).catch(() => {});
 
       // Atomically and idempotently credit deposit (guarantees exactly 1x balance addition)
       await creditDepositToUser(
@@ -434,8 +517,8 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
 
       setActiveTx(prev => prev ? { ...prev, status: 'completed' } : null);
       setSimSuccess(`Pembayaran Bank Jago Berhasil! Saldo bertambah Rp ${activeTx.amount.toLocaleString('id-ID')}`);
-    } catch (e) {
-      console.error("Bank Jago confirmation failed:", e);
+    } catch (e: any) {
+      console.warn("Bank Jago confirmation notice:", e?.message || e);
       setActiveTx(prev => prev ? { ...prev, status: 'completed' } : null);
       setSimSuccess(`Pembayaran Bank Jago Berhasil! Saldo bertambah Rp ${activeTx.amount.toLocaleString('id-ID')}`);
     }
@@ -578,12 +661,18 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
               <div className="grid grid-cols-3 py-3.5 border-b border-gray-100">
                 <button 
                   onClick={handleDeposit} 
-                  className="flex flex-col items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer group"
+                  className="flex flex-col items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer group relative"
                 >
-                  <div className="w-10 h-10 rounded-full bg-emerald-50/80 text-[#00B26A] flex items-center justify-center border border-emerald-100/50 group-active:scale-95 transition-transform">
+                  <div className="w-10 h-10 rounded-full bg-emerald-50/80 text-[#00B26A] flex items-center justify-center border border-emerald-100/50 group-active:scale-95 transition-transform relative">
                     <ArrowUpCircle className="w-5 h-5" strokeWidth={1.75} />
+                    <div className="absolute -top-1 -right-1 w-4 h-4 bg-amber-500 text-white rounded-full flex items-center justify-center shadow-xs">
+                      <Lock className="w-2.5 h-2.5" />
+                    </div>
                   </div>
-                  <span className="text-xs font-semibold text-gray-800">Deposit</span>
+                  <span className="text-xs font-semibold text-gray-800 flex items-center gap-1">
+                    Deposit
+                    <span className="text-[9px] bg-amber-100 text-amber-800 font-bold px-1 py-0.2 rounded">Kunci</span>
+                  </span>
                 </button>
 
                 <button 
@@ -820,11 +909,12 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
         </div>
       )}
 
-      {/* 4. DEPOSIT PAGE VIEW */}
+      {/* 4. DEPOSIT PAGE VIEW (LOCKED) */}
       {subView === 'deposit' && (
-        <div className="flex-1 flex flex-col h-full overflow-hidden bg-white">
-          <DepositPage onBack={() => setSubView('menu')} />
-        </div>
+        <DepositLockedModal 
+          isOpen={true} 
+          onClose={() => setSubView('menu')} 
+        />
       )}
 
       {/* 3. SOCIAL PROFILE VIEW */}
@@ -1338,6 +1428,12 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
           </div>
         </div>
       )}
+
+      {/* Deposit Locked Modal */}
+      <DepositLockedModal
+        isOpen={showDepositLockedModal}
+        onClose={() => setShowDepositLockedModal(false)}
+      />
     </div>
   );
 }

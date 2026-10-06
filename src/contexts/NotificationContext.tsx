@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { ref, onChildAdded, serverTimestamp, push, set } from 'firebase/database';
 import { useAuth } from './AuthContext';
 
@@ -18,6 +18,8 @@ interface NotificationContextType {
   notifications: PushNotificationItem[];
   activePush: PushNotificationItem | null;
   unreadCount: number;
+  permissionStatus: NotificationPermission | 'unsupported';
+  requestNotificationPermission: () => Promise<NotificationPermission | 'unsupported'>;
   showPushNotification: (notif: Omit<PushNotificationItem, 'id' | 'timestamp'>) => void;
   dismissPush: () => void;
   markAllAsRead: () => void;
@@ -64,49 +66,137 @@ export function playNotificationSound() {
   }
 }
 
+// Anti-spam throttling map: prevent duplicate notifications within cooldown period
+const recentNotificationMap = new Map<string, number>();
+
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const activeUid = user?.uid || 'demo_user';
 
   const [notifications, setNotifications] = useState<PushNotificationItem[]>([]);
   const [activePush, setActivePush] = useState<PushNotificationItem | null>(null);
+  const [permissionStatus, setPermissionStatus] = useState<NotificationPermission | 'unsupported'>('default');
+  const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null);
 
-  // Request browser Notification API permission when user interacts
-  const requestNotificationPermission = useCallback(async () => {
-    if ('Notification' in window && Notification.permission === 'default') {
-      try {
-        await Notification.requestPermission();
-      } catch (e) {
-        // Ignore
+  // Register Service Worker for system-level background and Android status bar notifications
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      if ('Notification' in window) {
+        setPermissionStatus(Notification.permission);
+      } else {
+        setPermissionStatus('unsupported');
+      }
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js')
+          .then((reg) => {
+            console.log('Push Service Worker registered:', reg);
+            setSwRegistration(reg);
+          })
+          .catch((err) => {
+            console.warn('Service Worker registration skipped or failed:', err);
+          });
       }
     }
   }, []);
 
-  const triggerDeviceFeedback = useCallback((title: string, message: string) => {
-    // 1. Play chime sound
-    playNotificationSound();
-
-    // 2. Mobile vibration
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try {
-        navigator.vibrate([120, 80, 200]);
-      } catch (e) {}
+  // Request browser Notification API permission when user interacts
+  const requestNotificationPermission = useCallback(async () => {
+    if (typeof window === 'undefined') {
+      return 'unsupported';
     }
 
-    // 3. System browser push notification (if allowed)
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-      try {
-        new Notification(title, {
-          body: message,
-          icon: '/favicon.ico',
-          badge: '/favicon.ico',
-          tag: 'stockbit-withdraw',
-        });
-      } catch (e) {}
+    if (!('Notification' in window)) {
+      setPermissionStatus('unsupported');
+      return 'unsupported';
+    }
+
+    // Modern browsers prohibit notification prompt inside sandboxed cross-origin iframes
+    const isInsideIframe = typeof window !== 'undefined' && window.self !== window.top;
+    if (isInsideIframe) {
+      const current = Notification.permission || 'default';
+      setPermissionStatus(current);
+      return current;
+    }
+
+    try {
+      // In modern browsers, Notification.requestPermission() returns a Promise
+      const perm = await Notification.requestPermission();
+      setPermissionStatus(perm);
+      return perm;
+    } catch (e: any) {
+      console.warn('requestPermission notice:', e?.message || e);
+      const current = Notification.permission || 'default';
+      setPermissionStatus(current);
+      return current;
     }
   }, []);
 
+  const triggerDeviceFeedback = useCallback(async (title: string, message: string) => {
+    // Anti-spam check for device feedback
+    const notifKey = `${title}_${message}`;
+    const now = Date.now();
+    const lastTriggered = recentNotificationMap.get(notifKey) || 0;
+    if (now - lastTriggered < 2500) {
+      console.log('[Notification] Suppressing spam notification sound/push');
+      return;
+    }
+    recentNotificationMap.set(notifKey, now);
+
+    // 1. Play audio chime
+    playNotificationSound();
+
+    // 2. Mobile vibration (haptics)
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      try {
+        navigator.vibrate([150, 80, 250]);
+      } catch (e) {}
+    }
+
+    // 3. System Android / Browser notification via Service Worker
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      const origin = window.location.origin;
+      const logoUrl = `${origin}/logo.jpg`;
+
+      const options: any = {
+        body: message,
+        icon: logoUrl,
+        badge: logoUrl,
+        vibrate: [200, 100, 200],
+        tag: 'brusa-push-alert',
+        renotify: false,
+        data: {
+          url: '/'
+        }
+      };
+
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = swRegistration || await navigator.serviceWorker.ready;
+          if (reg && reg.showNotification) {
+            await reg.showNotification(title, options);
+            return;
+          }
+        }
+        // Fallback for desktop window notification
+        new Notification(title, options);
+      } catch (err) {
+        console.warn('Native push notification error:', err);
+      }
+    }
+  }, [swRegistration]);
+
   const showPushNotification = useCallback((notif: Omit<PushNotificationItem, 'id' | 'timestamp'>) => {
+    // Anti-Spam: Prevent identical notifications from stacking rapidly within 2.5s
+    const notifKey = `${notif.title}_${notif.message}_${notif.amount || ''}`;
+    const now = Date.now();
+    const lastTriggered = recentNotificationMap.get(notifKey) || 0;
+    if (now - lastTriggered < 2500) {
+      console.log('[Notification] Ignored duplicate showPushNotification trigger to prevent spam');
+      return;
+    }
+    recentNotificationMap.set(notifKey, now);
+
     const newItem: PushNotificationItem = {
       ...notif,
       id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -124,7 +214,9 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       set(notifRef, {
         ...newItem,
         createdAt: serverTimestamp()
-      }).catch(console.error);
+      }).catch((err) => {
+        console.warn('[NotificationContext] Persistence notice:', err?.message || err);
+      });
     }
   }, [activeUid, triggerDeviceFeedback]);
 
@@ -157,50 +249,56 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
   // Realtime Firebase listener for incoming notifications
   useEffect(() => {
-    if (!activeUid) return;
+    // Only subscribe to user notifications if activeUid is valid and authenticated
+    if (!activeUid || activeUid === 'demo_user' || !auth.currentUser) return;
 
     const notifsRef = ref(db, `users/${activeUid}/notifications`);
     const initTime = Date.now() - 5000; // Only trigger push popup for events occurring now onwards
 
-    const unsubscribe = onChildAdded(notifsRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        const item: PushNotificationItem = {
-          id: snapshot.key || data.id || `notif_${Date.now()}`,
-          title: data.title || 'Notifikasi Baru',
-          message: data.message || '',
-          type: data.type || 'system',
-          amount: data.amount,
-          destination: data.destination,
-          timestamp: data.timestamp || Date.now(),
-          read: data.read || false
-        };
+    const unsubscribe = onChildAdded(
+      notifsRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          const item: PushNotificationItem = {
+            id: snapshot.key || data.id || `notif_${Date.now()}`,
+            title: data.title || 'Notifikasi Baru',
+            message: data.message || '',
+            type: data.type || 'system',
+            amount: data.amount,
+            destination: data.destination,
+            timestamp: data.timestamp || Date.now(),
+            read: data.read || false
+          };
 
-        // If newly added after page loaded, show active push banner
-        if (item.timestamp >= initTime) {
-          setActivePush(item);
-          triggerDeviceFeedback(item.title, item.message);
+          // If newly added after page loaded, show active push banner
+          // Avoid double triggering if this local instance just sent it
+          const notifKey = `${item.title}_${item.message}`;
+          const lastSent = recentNotificationMap.get(notifKey) || 0;
+          const isLocallyTriggered = (Date.now() - lastSent) < 3000;
+
+          if (item.timestamp >= initTime && !isLocallyTriggered) {
+            setActivePush(item);
+            triggerDeviceFeedback(item.title, item.message);
+          }
+
+          setNotifications(prev => {
+            if (prev.some(p => p.id === item.id)) return prev;
+            return [item, ...prev];
+          });
         }
-
-        setNotifications(prev => {
-          if (prev.some(p => p.id === item.id)) return prev;
-          return [item, ...prev];
-        });
+      },
+      (error) => {
+        console.warn('[NotificationContext] Realtime notifications listener notice:', error.message);
       }
-    });
+    );
 
     return () => {
-      unsubscribe();
+      try {
+        unsubscribe();
+      } catch {}
     };
   }, [activeUid, triggerDeviceFeedback]);
-
-  // Also prompt permission on first mount or user click
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      requestNotificationPermission();
-    }, 2000);
-    return () => clearTimeout(timer);
-  }, [requestNotificationPermission]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
@@ -210,6 +308,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         notifications,
         activePush,
         unreadCount,
+        permissionStatus,
+        requestNotificationPermission,
         showPushNotification,
         dismissPush,
         markAllAsRead,

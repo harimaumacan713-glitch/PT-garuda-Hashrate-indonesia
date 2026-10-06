@@ -22,7 +22,14 @@ import {
   Share2,
   TrendingUp,
   Layers,
-  CheckCircle2
+  CheckCircle2,
+  Clock,
+  Briefcase,
+  Activity,
+  Sliders,
+  ShieldAlert,
+  Sparkles,
+  Trophy
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { ALL_GLOBAL_ASSETS, isIDXStock, AssetMeta, IDXSector } from '../lib/assetsData';
@@ -30,6 +37,11 @@ import { AssetLogo } from '../components/AssetLogo';
 import { AssetDetailsPage } from './AssetDetailsPage';
 import { UserProfileAvatar } from '../components/UserProfileAvatar';
 import { ResearchReaderModal, ResearchItem } from '../components/ResearchReaderModal';
+import { IHSGRealtimeChart } from '../components/IHSGRealtimeChart';
+import { WatchlistKOL } from '../components/WatchlistKOL';
+import { StockbitQuickMenuRow } from '../components/StockbitQuickMenuRow';
+import { RealWorldMacroMap } from '../components/RealWorldMacroMap';
+import { MarketQuickMenuModal, QuickMenuType } from '../components/MarketQuickMenuModal';
 
 // Unboxing Saham Research Articles with Realistic Photographic Backgrounds
 const UNBOXING_ARTICLES: (ResearchItem & { tickerBadge: string; volNumber: string; bgImage: string })[] = [
@@ -196,6 +208,7 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const [selectedBoard, setSelectedBoard] = useState<string | null>(null);
   const [selectedResearch, setSelectedResearch] = useState<ResearchItem | null>(null);
   const [showAllStocksModal, setShowAllStocksModal] = useState(false);
+  const [activeQuickMenu, setActiveQuickMenu] = useState<QuickMenuType | null>(null);
 
   // Real-time market quotes
   const [assetQuotes, setAssetQuotes] = useState<Record<string, { price: number; change: number; pctChange: number }>>({});
@@ -321,7 +334,8 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
         a.symbol.toLowerCase().includes(q) || 
         a.name.toLowerCase().includes(q) ||
         (a.symbol === 'BBCA' && q.includes('bca')) ||
-        (a.symbol === 'BTCUSDT' && q.includes('bitcoin'))
+        (a.symbol === 'BTCUSDT' && q.includes('bitcoin')) ||
+        ((a.symbol === 'JAYA' || a.symbol === 'ROTI') && (q.includes('jaya') || q.includes('bakery') || q.includes('roti') || q.includes('sari')))
       );
     } else if (selectedSector) {
       list = list.filter(a => a.idxSector === selectedSector);
@@ -372,7 +386,7 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
         </div>
       </header>
 
-      {/* TOP NAVIGATION TABS: MARKET | GLOBAL | BONDS (New) | REKSADANA */}
+      {/* TOP NAVIGATION TABS: MARKET | GLOBAL | BONDS | REKSADANA */}
       <div className="flex px-4 border-b border-gray-100 bg-white sticky top-14 z-10">
         {(['MARKET', 'GLOBAL', 'BONDS', 'REKSADANA'] as const).map((tab) => {
           const isActive = activeTab === tab;
@@ -386,17 +400,12 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                 setSelectedBoard(null);
               }}
               className={cn(
-                "flex-1 py-3 text-[11px] font-bold tracking-wide relative text-center transition-colors",
+                "flex-1 py-3 text-[11px] font-bold tracking-wide relative text-center transition-colors cursor-pointer",
                 isActive ? "text-[#00AA5B]" : "text-gray-400 hover:text-gray-600"
               )}
             >
               <div className="inline-flex items-center justify-center relative">
                 <span>{tab}</span>
-                {tab === 'BONDS' && (
-                  <span className="absolute -top-1 -right-6 rounded bg-[#0284C7] px-1 py-[1px] text-[8px] font-black text-white leading-tight">
-                    New
-                  </span>
-                )}
               </div>
               {isActive && (
                 <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#00AA5B] rounded-t-full" />
@@ -515,7 +524,91 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
           /* ========================================================= */
           <div className="flex flex-col divide-y divide-gray-100/80">
             
-            {/* 1. DAFTAR SAHAM (TOP SECTION) */}
+            {/* WATCHLIST KOL */}
+            <div className="p-4 bg-white">
+              <WatchlistKOL />
+            </div>
+
+            {/* 2. CIRCULAR QUICK MENUS ("MENU LAINNYA") - STOCKBIT OFFICIAL DESIGN */}
+            <StockbitQuickMenuRow onSelectMenu={(menu) => setActiveQuickMenu(menu)} />
+
+            {/* Gray Section Divider Strip */}
+            <div className="h-2 bg-[#F4F4F6] border-y border-gray-100/90" />
+
+            {/* 3. TRENDING SECTION (EXACT ORDER & DATA FROM SCREENSHOT) */}
+            <div className="bg-white">
+              <div className="px-4 pt-3.5 pb-1">
+                <h3 className="text-[15px] font-bold text-gray-900 tracking-tight">
+                  Trending
+                </h3>
+              </div>
+
+              {/* Trending Stocks List */}
+              <div className="divide-y divide-gray-100/60 px-4">
+                {[
+                  { symbol: 'CUAN', name: 'Petrindo Jaya Kreasi Tbk.', note: '', defaultPrice: 885, defaultChange: -25, defaultPct: -2.75 },
+                  { symbol: 'BUMI', name: 'Bumi Resources Tbk', note: '', defaultPrice: 177, defaultChange: -3, defaultPct: -1.67 },
+                  { symbol: 'BMRI', name: 'Bank Mandiri (Persero) Tbk.', note: 'C', defaultPrice: 4030, defaultChange: 10, defaultPct: 0.25 },
+                  { symbol: 'DSSA', name: 'Dian Swastatika Sentosa Tbk', note: '', defaultPrice: 1090, defaultChange: 35, defaultPct: 3.32 },
+                  { symbol: 'PTRO', name: 'Petrosea Tbk.', note: '', defaultPrice: 5300, defaultChange: 0, defaultPct: 0.00 },
+                  { symbol: 'JARR', name: 'Jhonlin Agro Raya Tbk.', note: '', defaultPrice: 3600, defaultChange: -590, defaultPct: -14.08 },
+                  { symbol: 'SRSN', name: 'Indo Acidatama Tbk', note: '', defaultPrice: 129, defaultChange: 13, defaultPct: 11.21 },
+                  { symbol: 'SINI', name: 'Singaraja Putra Tbk.', note: '', defaultPrice: 16900, defaultChange: 100, defaultPct: 0.60 }
+                ].map(({ symbol, name, note, defaultPrice, defaultChange, defaultPct }) => {
+                  const q = assetQuotes[symbol];
+                  const price = q && typeof q.price === 'number' ? q.price : defaultPrice;
+                  const change = q && typeof q.change === 'number' ? q.change : defaultChange;
+                  const pct = q && typeof q.pctChange === 'number' ? q.pctChange : defaultPct;
+                  const isUp = change > 0;
+                  const isZero = change === 0;
+
+                  return (
+                    <div
+                      key={`trending-${symbol}`}
+                      onClick={() => setSelectedAsset(symbol)}
+                      className="py-3 flex items-center justify-between hover:bg-gray-50/60 cursor-pointer transition-colors group"
+                    >
+                      <div className="flex items-center gap-3">
+                        <AssetLogo symbol={symbol} size="md" className="w-10 h-10 group-hover:scale-105 transition-transform shrink-0" />
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[14px] font-bold text-gray-900 tracking-tight">{symbol}</span>
+                            {note && (
+                              <span className="text-[9.5px] font-bold px-1 py-0.2 rounded-xs bg-[#FAF5FF] text-[#7E22CE] border border-[#D8B4FE] leading-none">
+                                {note}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11.5px] text-gray-400 font-normal leading-tight mt-0.5 truncate max-w-[170px] sm:max-w-[240px]">
+                            {name}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <div className="text-[14px] font-bold text-gray-900 tracking-tight font-sans">
+                          {Math.round(price).toLocaleString('id-ID')}
+                        </div>
+                        <div className={cn(
+                          "text-[12px] font-normal tracking-tight font-sans",
+                          isZero ? "text-gray-500" : isUp ? "text-[#00AA5B]" : "text-[#E11D48]"
+                        )}>
+                          {isZero ? (
+                            '0(0.00%)'
+                          ) : isUp ? (
+                            `+${Math.round(change)}(+${pct.toFixed(2)}%)`
+                          ) : (
+                            `${Math.round(change)}(${pct.toFixed(2)}%)`
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 4. DAFTAR SAHAM IDX LENGKAP */}
             <div className="p-4 space-y-2.5">
               <div className="flex items-center justify-between px-1">
                 <div>
@@ -529,7 +622,7 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
 
                 <button 
                   onClick={() => setShowAllStocksModal(true)}
-                  className="text-xs font-bold text-[#00AA5B] flex items-center gap-0.5 hover:underline"
+                  className="text-xs font-bold text-[#00AA5B] flex items-center gap-0.5 hover:underline cursor-pointer"
                 >
                   <span>Lihat Semua</span>
                   <ChevronRight className="w-3.5 h-3.5 text-[#00AA5B]" strokeWidth={2.5} />
@@ -789,10 +882,13 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
           </div>
         ) : activeTab === 'GLOBAL' ? (
           /* ========================================================= */
-          /* VIEW 3: GLOBAL ASSETS & CRYPTO */
+          /* VIEW 3: GLOBAL ASSETS & CRYPTO & REAL WORLD MACRO MAP */
           /* ========================================================= */
-          <div className="p-4 space-y-2">
-            <div className="flex items-center justify-between text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">
+          <div className="p-4 space-y-3">
+            {/* Real Interactive Leaflet World Map (CartoDB Dark Matter / Real GeoData) */}
+            <RealWorldMacroMap className="rounded-2xl overflow-hidden border border-gray-200/90 shadow-xs" />
+
+            <div className="flex items-center justify-between text-[11px] font-bold text-gray-400 uppercase tracking-wider pt-2 mb-1">
               <span>Saham Global & Crypto ({ALL_GLOBAL_ASSETS.filter(a => a.category !== 'Saham IDX').length})</span>
               <span>Harga (USD)</span>
             </div>
@@ -908,6 +1004,17 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
           </div>
         </div>
       )}
+
+      {/* QUICK MENU FEATURE MODAL ("MENU LAINNYA") */}
+      <MarketQuickMenuModal
+        type={activeQuickMenu}
+        onClose={() => setActiveQuickMenu(null)}
+        allAssets={ALL_GLOBAL_ASSETS}
+        onSelectAsset={(asset) => {
+          setActiveQuickMenu(null);
+          setSelectedAsset(asset.symbol);
+        }}
+      />
     </div>
   );
 }

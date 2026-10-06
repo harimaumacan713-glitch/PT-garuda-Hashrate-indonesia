@@ -33,6 +33,20 @@ function AppContent() {
   // Background listener for incoming QR deposits
   useDepositListener(user ? user.uid : null);
 
+  // Global tab switch listener (e.g. from BuyOrderPage "Lihat di Portofolio")
+  React.useEffect(() => {
+    const handleNavigate = (e: any) => {
+      if (e.detail?.tab) {
+        setActiveTab(e.detail.tab);
+        setIsProfileOpen(false);
+      }
+    };
+    window.addEventListener('garuda_navigate_tab' as any, handleNavigate);
+    return () => {
+      window.removeEventListener('garuda_navigate_tab' as any, handleNavigate);
+    };
+  }, []);
+
   if (loading) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-white">
@@ -47,7 +61,7 @@ function AppContent() {
 
   const renderPage = () => {
     switch (activeTab) {
-      case 'watchlist': return <WatchlistPage onOpenProfile={() => setIsProfileOpen(true)} />;
+      case 'watchlist': return <WatchlistPage onOpenProfile={() => setIsProfileOpen(true)} onNavigateTab={(tab) => setActiveTab(tab)} />;
       case 'stream': return <StreamPage onOpenProfile={() => setIsProfileOpen(true)} />;
       case 'search': return <SearchPage onOpenProfile={() => setIsProfileOpen(true)} />;
       case 'chat': return <div className="flex h-full items-center justify-center text-gray-400 font-medium">Chat Coming Soon</div>;

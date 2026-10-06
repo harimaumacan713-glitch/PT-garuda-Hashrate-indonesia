@@ -3,7 +3,7 @@ import {
   SquarePen, Bell, Search, SlidersHorizontal, ThumbsUp, ThumbsDown, 
   Share2, DollarSign, MessageSquare, MoreHorizontal, CheckCircle2,
   TrendingUp, TrendingDown, X, Send, Heart, Flame, Smile, ArrowUpRight, Copy, Check,
-  Target
+  Target, Globe
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { CreatePostPage } from './CreatePostPage';
@@ -12,10 +12,14 @@ import { ref, onValue, update, push, remove, serverTimestamp, get, set } from 'f
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { UserProfileAvatar } from '../components/UserProfileAvatar';
+import { getLocalProfile, setLocalProfile } from '../lib/profileManager';
 import { NotificationModal } from '../components/NotificationModal';
 import { NewsReaderModal, NewsItem } from '../components/NewsReaderModal';
 import { ResearchReaderModal, ResearchItem } from '../components/ResearchReaderModal';
-import { RefreshCw, Sparkles, Filter, Bookmark, ExternalLink, Trash2, Plus } from 'lucide-react';
+import { AuthorProfileModal, AuthorProfileData } from '../components/AuthorProfileModal';
+import { GlobalMarketHeatmap } from '../components/GlobalMarketHeatmap';
+import { WatchlistKOL } from '../components/WatchlistKOL';
+import { RefreshCw, Sparkles, Filter, Bookmark, ExternalLink, Trash2, Plus, Activity, Layers } from 'lucide-react';
 
 type PostItem = {
   id: string;
@@ -337,14 +341,75 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const { unreadCount } = useNotification();
   const activeUid = user ? user.uid : 'demo_user';
   const defaultUsername = user?.email ? user.email.split('@')[0] : 'investor_user';
-  const isDewangga = user?.email?.toLowerCase().includes('dewanggamiliarder');
-  const [currentUsername, setCurrentUsername] = useState(isDewangga ? 'BrusaSekuritas' : defaultUsername);
-  const [currentDisplayName, setCurrentDisplayName] = useState(isDewangga ? 'Brusa Sekuritas' : (user?.displayName || defaultUsername));
-  const [userAvatarId, setUserAvatarId] = useState('cat_glasses');
-  const [userCustomPhotoUrl, setUserCustomPhotoUrl] = useState<string | null>(null);
+  const isDewangga = Boolean(user?.email?.toLowerCase().includes('dewanggamiliarder') || user?.email?.toLowerCase().includes('dewangga'));
+  const cachedProf = getLocalProfile(activeUid);
+  const [currentUsername, setCurrentUsername] = useState(() => cachedProf?.username || (isDewangga ? 'BrusaSekuritas' : defaultUsername));
+  const [currentDisplayName, setCurrentDisplayName] = useState(() => cachedProf?.displayName || (isDewangga ? 'Brusa Sekuritas' : (user?.displayName || defaultUsername)));
+  const [userAvatarId, setUserAvatarId] = useState(() => cachedProf?.avatarId || 'avatar_1');
+  const [userCustomPhotoUrl, setUserCustomPhotoUrl] = useState<string | null>(() => cachedProf?.photoUrl || null);
+  const [selectedAuthor, setSelectedAuthor] = useState<AuthorProfileData | null>(null);
+
+  const checkIsUserAuthor = (p: any) => {
+    if (!p) return false;
+    if (p.authorUid && (p.authorUid === activeUid || (user?.uid && p.authorUid === user.uid))) return true;
+    const cleanAuthor = (p.author || '').toLowerCase().replace(/^@+/, '');
+    const cleanCur = (currentUsername || '').toLowerCase().replace(/^@+/, '');
+    if (cleanAuthor && cleanCur && cleanAuthor === cleanCur) return true;
+    if (isDewangga) {
+      if (['dewanggamiliarder', 'brusasekuritas', 'bursasekuritas'].includes(cleanAuthor)) return true;
+      if (p.authorName && p.authorName.toLowerCase().includes('brusa')) return true;
+    }
+    const emailPrefix = user?.email ? user.email.split('@')[0].toLowerCase() : '';
+    if (emailPrefix && cleanAuthor === emailPrefix) return true;
+    return false;
+  };
+
+  // Sync profile changes from other components
+  useEffect(() => {
+    const handleProfileChange = (e: any) => {
+      if ((e.detail?.uid === activeUid || e.detail?.uid === 'dewanggamiliarder') && e.detail?.profile) {
+        const p = e.detail.profile;
+        if (p.avatarId) setUserAvatarId(p.avatarId);
+        if (p.photoUrl !== undefined) setUserCustomPhotoUrl(p.photoUrl);
+        if (p.username) setCurrentUsername(p.username);
+        if (p.displayName) setCurrentDisplayName(p.displayName);
+
+        // Immediately update any posts authored by this user in state
+        setStreamPosts(prev => prev.map(post => {
+          if (checkIsUserAuthor(post)) {
+            return {
+              ...post,
+              ...(p.username ? { author: p.username } : {}),
+              ...(p.displayName ? { authorName: p.displayName } : {}),
+              ...(p.avatarId ? { avatarId: p.avatarId } : {}),
+              ...(p.photoUrl !== undefined ? { photoUrl: p.photoUrl, avatar: p.photoUrl || post.avatar } : {}),
+              isVerified: isDewangga || post.isVerified || (p.username?.toLowerCase() === 'brusasekuritas')
+            };
+          }
+          return post;
+        }));
+      }
+    };
+
+    const handlePostCreated = (e: any) => {
+      const newPost = e.detail?.post;
+      if (newPost) {
+        setStreamPosts(prev => [newPost, ...prev.filter(p => p.id !== newPost.id)]);
+      }
+    };
+
+    window.addEventListener('garuda_profile_changed' as any, handleProfileChange);
+    window.addEventListener('garuda_post_created' as any, handlePostCreated);
+    return () => {
+      window.removeEventListener('garuda_profile_changed' as any, handleProfileChange);
+      window.removeEventListener('garuda_post_created' as any, handlePostCreated);
+    };
+  }, [activeUid, isDewangga, currentUsername]);
 
   const [showNotificationModal, setShowNotificationModal] = useState(false);
-  const [activeTab, setActiveTab] = useState<'STREAM' | 'BERITA' | 'RISET'>('STREAM');
+  const [activeTab, setActiveTab] = useState<'STREAM' | 'BERITA' | 'RISET' | 'HEATMAP'>('STREAM');
+  const [showHeatmapOnStream, setShowHeatmapOnStream] = useState(true);
+  const [globalMarketSubView, setGlobalMarketSubView] = useState<'TERMINAL' | 'TREEMAP'>('TERMINAL');
   const [activeFilter, setActiveFilter] = useState('Trending');
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreatePost, setShowCreatePost] = useState(false);
@@ -503,33 +568,44 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
 
   // Fetch user profile avatar in real-time
   useEffect(() => {
+    if (!activeUid) return;
     const profileRef = ref(db, `users/${activeUid}/profileData`);
-    const unsubscribeProfile = onValue(profileRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        if (data.displayName) setCurrentDisplayName(data.displayName);
-        if (data.username) setCurrentUsername(data.username);
-        else if (data.displayName) setCurrentUsername(data.displayName.replace(/\s+/g, '_').toLowerCase());
-        if (data.avatarId) setUserAvatarId(data.avatarId);
-        if (data.photoUrl) setUserCustomPhotoUrl(data.photoUrl);
-        else if (data.customPhotoUrl) setUserCustomPhotoUrl(data.customPhotoUrl);
+    const unsubscribeProfile = onValue(
+      profileRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          setLocalProfile(activeUid, data);
+          if (data.displayName) setCurrentDisplayName(data.displayName);
+          if (data.username) setCurrentUsername(data.username);
+          else if (data.displayName) setCurrentUsername(data.displayName.replace(/\s+/g, '_').toLowerCase());
+          if (data.avatarId) setUserAvatarId(data.avatarId);
+          if (data.photoUrl) setUserCustomPhotoUrl(data.photoUrl);
+          else if (data.customPhotoUrl) setUserCustomPhotoUrl(data.customPhotoUrl);
+        }
+      },
+      (err) => {
+        console.warn('[StreamPage] Profile listener notice:', err.message);
       }
-    });
+    );
 
-    return () => unsubscribeProfile();
+    return () => {
+      try {
+        unsubscribeProfile();
+      } catch {}
+    };
   }, [activeUid]);
 
   // Real-time listener for posts from Firebase with instant local fallback
   useEffect(() => {
     const postsRef = ref(db, 'posts');
-    const unsubscribe = onValue(postsRef, (snapshot) => {
-      let firebaseList: PostItem[] = [];
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        firebaseList = Object.entries(data).map(([key, value]: [string, any]) => {
-          let displayTime = value.time;
-          if (value.createdAt && typeof value.createdAt === 'number') {
-            const d = new Date(value.createdAt);
+    const unsubscribe = onValue(
+      postsRef, 
+      (snapshot) => {
+        const mapPostWithLiveProfile = (p: any, key?: string): PostItem => {
+          let displayTime = p.time;
+          if (p.createdAt && typeof p.createdAt === 'number') {
+            const d = new Date(p.createdAt);
             displayTime = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: '2-digit' }) + ', ' + 
                           d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
           } else if (!displayTime || displayTime === 'Baru saja') {
@@ -538,66 +614,79 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                           now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
           }
 
-          const isCurrentAuthor = (value.authorUid && value.authorUid === activeUid) ||
-            (value.author && currentUsername && value.author.toLowerCase() === currentUsername.toLowerCase()) ||
-            (activeUid === 'dewanggamiliarder' && (value.author === 'dewanggamiliarder' || value.author === 'BrusaSekuritas'));
-
-          const author = isCurrentAuthor && currentUsername ? currentUsername : (value.author || 'BrusaSekuritas');
-          const authorName = isCurrentAuthor && currentDisplayName ? currentDisplayName : (value.authorName || value.displayName || (author === 'BrusaSekuritas' ? 'Brusa Sekuritas' : author));
-          const avatarId = isCurrentAuthor && userAvatarId ? userAvatarId : value.avatarId;
-          const photoUrl = isCurrentAuthor && userCustomPhotoUrl !== undefined ? userCustomPhotoUrl : value.photoUrl;
+          const isUser = checkIsUserAuthor(p);
+          const author = isUser && currentUsername ? currentUsername : (p.author || (isDewangga ? 'BrusaSekuritas' : defaultUsername));
+          const authorName = isUser && currentDisplayName ? currentDisplayName : (p.authorName || p.displayName || (author === 'BrusaSekuritas' ? 'Brusa Sekuritas' : author));
+          const avatarId = isUser && userAvatarId ? userAvatarId : (p.avatarId || 'avatar_1');
+          const photoUrl = isUser && userCustomPhotoUrl !== undefined ? userCustomPhotoUrl : p.photoUrl;
 
           return {
-            ...value,
-            id: key,
+            ...p,
+            id: key || p.id,
             author,
             authorName,
             avatarId,
             photoUrl,
+            avatar: photoUrl || p.avatar || null,
             time: displayTime,
-            isVerified: value.isVerified ?? (
+            isVerified: isUser ? (isDewangga || p.isVerified) : (p.isVerified ?? (
               author?.toLowerCase() === 'brusasekuritas' ||
               author?.toLowerCase() === 'bursasekuritas' ||
               author?.toLowerCase() === 'dewanggamiliarder' ||
               (authorName && authorName.toLowerCase().includes('brusa'))
-            ),
-            totalReactions: value.totalReactions || value.likes || 1,
-            likes: value.likes || 0,
-            dislikes: value.dislikes || 0,
-            comments: value.comments || 0
+            )),
+            totalReactions: p.totalReactions || p.likes || 1,
+            likes: p.likes || 0,
+            dislikes: p.dislikes || 0,
+            comments: p.comments || 0
           };
-        });
-      }
+        };
 
-      // Merge with locally cached posts that might not have reached server yet
-      let localPosts: PostItem[] = [];
-      try {
-        const cached = localStorage.getItem('garuda_local_posts');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed)) {
-            localPosts = parsed;
+        let firebaseList: PostItem[] = [];
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          firebaseList = Object.entries(data).map(([key, value]: [string, any]) => 
+            mapPostWithLiveProfile(value, key)
+          );
+        }
+
+        // Merge with locally cached posts that might not have reached server yet
+        let localPosts: PostItem[] = [];
+        try {
+          const cached = localStorage.getItem('garuda_local_posts');
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed)) {
+              localPosts = parsed.map(p => mapPostWithLiveProfile(p));
+            }
+          }
+        } catch (e) {}
+
+        // Deduplicate posts
+        const seen = new Set<string>();
+        const combined: PostItem[] = [];
+
+        for (const p of [...localPosts, ...firebaseList]) {
+          if (!seen.has(p.id)) {
+            seen.add(p.id);
+            combined.push(p);
           }
         }
-      } catch (e) {}
 
-      // Deduplicate posts
-      const seen = new Set<string>();
-      const combined: PostItem[] = [];
+        combined.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
 
-      for (const p of [...localPosts, ...firebaseList]) {
-        if (!seen.has(p.id)) {
-          seen.add(p.id);
-          combined.push(p);
-        }
+        setStreamPosts(combined.length > 0 ? [...combined, ...DEFAULT_COMMUNITY_POSTS] : DEFAULT_COMMUNITY_POSTS);
+      },
+      (err) => {
+        console.warn('[StreamPage] Posts listener notice:', err.message);
       }
+    );
 
-      combined.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
-
-      setStreamPosts(combined.length > 0 ? [...combined, ...DEFAULT_COMMUNITY_POSTS] : DEFAULT_COMMUNITY_POSTS);
-    });
-
-    return () => unsubscribe();
+    return () => {
+      try {
+        unsubscribe();
+      } catch {}
+    };
   }, [activeUid, currentUsername, currentDisplayName, userAvatarId, userCustomPhotoUrl]);
 
   const handleDeletePost = async (post: PostItem) => {
@@ -615,16 +704,20 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
         }
       } catch (e) {}
 
-      // 3. Remove from Firebase RTDB
+      // 3. Remove from Firebase RTDB (best-effort)
       if (!post.id.startsWith('default_')) {
-        await remove(ref(db, `posts/${post.id}`));
+        try {
+          await remove(ref(db, `posts/${post.id}`));
+        } catch (fbErr: any) {
+          console.warn('[StreamPage] RTDB remove post notice (deleted locally):', fbErr?.message || fbErr);
+        }
       }
 
       setToastMessage('Postingan berhasil dihapus');
       setCopiedToast(true);
       setTimeout(() => setCopiedToast(false), 2500);
-    } catch (err) {
-      console.error('Failed to delete post:', err);
+    } catch (err: any) {
+      console.warn('[StreamPage] Post deletion note:', err?.message || err);
     } finally {
       setPostToDelete(null);
       setActivePostMenuId(null);
@@ -904,6 +997,24 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
             <div className="absolute bottom-0 left-1/2 h-[2.5px] w-full max-w-[50%] -translate-x-1/2 bg-[#00B26A] rounded-t-full" />
           )}
         </button>
+
+        <button
+          onClick={() => setActiveTab('HEATMAP')}
+          className={cn(
+            "flex-1 py-3 text-xs font-bold tracking-wider relative flex items-center justify-center gap-1 transition-colors",
+            activeTab === 'HEATMAP' ? "text-[#00B26A]" : "text-gray-400 hover:text-gray-600"
+          )}
+        >
+          <Globe className="w-3.5 h-3.5" />
+          <span>HEATMAP</span>
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+          </span>
+          {activeTab === 'HEATMAP' && (
+            <div className="absolute bottom-0 left-1/2 h-[2.5px] w-full max-w-[50%] -translate-x-1/2 bg-[#00B26A] rounded-t-full" />
+          )}
+        </button>
       </div>
 
       {/* Main Scrollable Content */}
@@ -965,6 +1076,40 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
               </div>
             </div>
 
+            {/* Global Stock Market Heatmap (d3.js) Inline Section */}
+            <div className="p-3 bg-gray-50/70 border-b border-gray-100">
+              <div className="mb-2 px-1 flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-[#00B26A]" />
+                  <span className="text-xs font-black text-gray-900 tracking-tight">Peta Pasar Global (d3.js)</span>
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setShowHeatmapOnStream(!showHeatmapOnStream)}
+                    className="text-[11px] font-bold text-gray-500 hover:text-gray-800 transition-colors cursor-pointer"
+                  >
+                    {showHeatmapOnStream ? 'Sembunyikan' : 'Tampilkan'}
+                  </button>
+                  <span className="text-gray-300">·</span>
+                  <button
+                    onClick={() => setActiveTab('HEATMAP')}
+                    className="text-[11px] font-bold text-[#00B26A] hover:underline flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <span>Layar Penuh</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+
+              {showHeatmapOnStream && (
+                <GlobalMarketHeatmap compact={true} className="shadow-xs" />
+              )}
+            </div>
+
             {/* Stream Feed Posts */}
             <div className="divide-y divide-gray-100 pb-20">
               {filteredPosts.length > 0 ? (
@@ -974,41 +1119,52 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                   const isDisliked = dislikedPosts[post.id];
                   const textLength = post.text?.length || 0;
                   const shouldTruncate = textLength > 280 && !isExpanded;
-                  const isAuthor = (post.authorUid && post.authorUid === activeUid) ||
-                    (post.author && currentUsername && post.author.toLowerCase() === currentUsername.toLowerCase()) ||
-                    (activeUid === 'dewanggamiliarder' && (post.author === 'dewanggamiliarder' || post.author === 'BrusaSekuritas'));
+                  const isAuthor = checkIsUserAuthor(post);
+                  const displayAuthorName = isAuthor 
+                    ? (currentDisplayName || post.authorName || (currentUsername === 'BrusaSekuritas' ? 'Brusa Sekuritas' : currentUsername)) 
+                    : (post.authorName || (post.author === 'BrusaSekuritas' ? 'Brusa Sekuritas' : post.author));
+                  const displayAuthorHandle = isAuthor ? (currentUsername || post.author) : post.author;
+                  const displayAvatarId = isAuthor ? (userAvatarId || post.avatarId || 'avatar_1') : (post.avatarId || 'avatar_1');
+                  const displayPhotoUrl = isAuthor ? (userCustomPhotoUrl !== undefined ? userCustomPhotoUrl : post.photoUrl) : (post.photoUrl || post.avatar);
+                  const isPostVerified = isAuthor 
+                    ? (isDewangga || post.isVerified || displayAuthorHandle?.toLowerCase() === 'brusasekuritas') 
+                    : (post.isVerified || 
+                       post.author?.toLowerCase() === 'brusasekuritas' || 
+                       post.author?.toLowerCase() === 'bursasekuritas' || 
+                       post.author?.toLowerCase() === 'dewanggamiliarder' || 
+                       (post.authorName && post.authorName.toLowerCase().includes('brusa')));
+
+                  const handleAuthorClick = () => {
+                    if (isAuthor && onOpenProfile) {
+                      onOpenProfile();
+                    } else {
+                      setSelectedAuthor({
+                        author: displayAuthorHandle,
+                        authorName: displayAuthorName,
+                        avatarId: displayAvatarId,
+                        photoUrl: displayPhotoUrl,
+                        isVerified: isPostVerified,
+                        postsCount: streamPosts.filter(p => p.author?.toLowerCase().replace(/^@+/, '') === displayAuthorHandle?.toLowerCase().replace(/^@+/, '')).length
+                      });
+                    }
+                  };
 
                   return (
                     <article key={`post-${post.id}-${idx}`} className="p-4 bg-white hover:bg-gray-50/40 transition-colors relative">
                       {/* Post Header: Avatar, Name, Verified Badge, Time, Menu */}
                       <div className="flex items-start justify-between mb-2">
-                        <div className="flex items-center gap-3">
-                          {post.avatarId || post.photoUrl ? (
-                            <UserProfileAvatar 
-                              avatarId={post.avatarId} 
-                              customPhotoUrl={post.photoUrl || post.avatar} 
-                              size="md" 
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-full overflow-hidden bg-gray-100 border border-gray-100 shrink-0">
-                              <img 
-                                src={post.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${post.author}&backgroundColor=b6e3f4`} 
-                                alt={post.author} 
-                                className="w-full h-full object-cover" 
-                              />
-                            </div>
-                          )}
+                        <div className="flex items-center gap-3 cursor-pointer group/author" onClick={handleAuthorClick}>
+                          <UserProfileAvatar 
+                            avatarId={displayAvatarId} 
+                            customPhotoUrl={displayPhotoUrl} 
+                            size="md" 
+                          />
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[13.5px] font-bold text-gray-900 hover:underline cursor-pointer">
-                                {post.authorName || (post.author === 'BrusaSekuritas' ? 'Brusa Sekuritas' : post.author)}
+                              <span className="text-[13.5px] font-bold text-gray-900 group-hover/author:underline cursor-pointer">
+                                {displayAuthorName}
                               </span>
-                              {(post.isVerified || 
-                                post.author?.toLowerCase() === 'brusasekuritas' || 
-                                post.author?.toLowerCase() === 'bursasekuritas' || 
-                                post.author?.toLowerCase() === 'dewanggamiliarder' || 
-                                (post.authorName && post.authorName.toLowerCase().includes('brusa')) ||
-                                post.author?.toLowerCase().includes('dewanggamiliarder')) && (
+                              {isPostVerified && (
                                 <span title="Akun Resmi Terverifikasi (Centang Biru)">
                                   <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 inline-block shrink-0" fill="none">
                                     <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.67-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.34 2.19c-1.39-.46-2.9-.2-3.91.81s-1.27 2.52-.81 3.91c-1.31.67-2.19 1.91-2.19 3.34s.88 2.67 2.19 3.34c-.46 1.39-.2 2.9.81 3.91s2.52 1.27 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.67-.88 3.34-2.19c1.39.46 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z" fill="#1D9BF0"/>
@@ -1017,7 +1173,7 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                                 </span>
                               )}
                               <span className="text-xs text-gray-500 font-medium">
-                                @{post.author}
+                                @{displayAuthorHandle}
                               </span>
                               {post.sentiment && (
                                 <span className={cn(
@@ -1652,6 +1808,58 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
             )}
           </div>
         )}
+
+        {/* TAB 4: GLOBAL STOCK MARKET HEATMAP & GLOBAL MARKET TERMINAL */}
+        {activeTab === 'HEATMAP' && (
+          <div className="p-3 sm:p-4 space-y-3 bg-[#0B1120] min-h-full">
+            {/* Top Subview Switcher */}
+            <div className="p-2 sm:p-3 bg-[#0F172A] border border-gray-800 rounded-xl shadow-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                  <Globe className="w-4 h-4" />
+                </div>
+                <div>
+                  <h1 className="text-xs sm:text-sm font-black text-white tracking-tight">GLOBAL MARKET INTELLIGENCE</h1>
+                  <p className="text-[10px] sm:text-xs text-gray-400">Terminal Multi-Asset & Treemap Pasar Saham Dunia</p>
+                </div>
+              </div>
+
+              {/* Subview Toggle Buttons */}
+              <div className="flex items-center bg-[#1E293B] p-0.5 rounded-lg text-xs font-mono">
+                <button
+                  onClick={() => setGlobalMarketSubView('TERMINAL')}
+                  className={cn(
+                    "px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer",
+                    globalMarketSubView === 'TERMINAL' ? "bg-emerald-600 text-white shadow-xs" : "text-gray-400 hover:text-white"
+                  )}
+                >
+                  <Activity className="w-3.5 h-3.5" />
+                  <span>Terminal Pasar</span>
+                </button>
+                <button
+                  onClick={() => setGlobalMarketSubView('TREEMAP')}
+                  className={cn(
+                    "px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer",
+                    globalMarketSubView === 'TREEMAP' ? "bg-emerald-600 text-white shadow-xs" : "text-gray-400 hover:text-white"
+                  )}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Heatmap (D3.js)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Subview 1: Watchlist KOL */}
+            {globalMarketSubView === 'TERMINAL' ? (
+              <div className="p-4 bg-white">
+                <WatchlistKOL />
+              </div>
+            ) : (
+              /* Subview 2: D3 Treemap Full Visualization Component */
+              <GlobalMarketHeatmap compact={false} />
+            )}
+          </div>
+        )}
       </div>
 
       {/* COMMENTS MODAL / DRAWER */}
@@ -1878,6 +2086,15 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* AUTHOR PUBLIC PROFILE MODAL */}
+      {selectedAuthor && (
+        <AuthorProfileModal 
+          authorData={selectedAuthor} 
+          onClose={() => setSelectedAuthor(null)} 
+          posts={streamPosts} 
+        />
       )}
     </div>
   );

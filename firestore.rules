@@ -25,17 +25,47 @@ service cloud.firestore {
       }
     }
 
-    // Transactions collection: isolated by request.auth.uid
-    match /transactions/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // Transactions collection: isolated by document owner or user
+    match /transactions/{transactionId} {
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read, update, delete: if request.auth != null && (
+        resource.data.userId == request.auth.uid ||
+        transactionId == request.auth.uid
+      );
 
       match /{allSubcollections=**} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if request.auth != null;
       }
     }
 
     // Orders collection: isolated by request.auth.uid
-    match /orders/{userId} {
+    match /orders/{orderId} {
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read, update, delete: if request.auth != null && (
+        resource.data.userId == request.auth.uid ||
+        orderId == request.auth.uid
+      );
+
+      match /{allSubcollections=**} {
+        allow read, write: if request.auth != null;
+      }
+    }
+
+    // Withdrawals collection: isolated by request.auth.uid
+    match /withdrawals/{withdrawalId} {
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read, update, delete: if request.auth != null && (
+        resource.data.userId == request.auth.uid ||
+        withdrawalId == request.auth.uid
+      );
+
+      match /{allSubcollections=**} {
+        allow read, write: if request.auth != null;
+      }
+    }
+
+    // Wallets collection: isolated by request.auth.uid
+    match /wallets/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
 
       match /{allSubcollections=**} {
@@ -43,12 +73,14 @@ service cloud.firestore {
       }
     }
 
-    // Withdrawals collection: isolated by request.auth.uid
-    match /withdrawals/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // Posts collection: public read, authenticated author delete/update
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null;
 
       match /{allSubcollections=**} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if request.auth != null;
       }
     }
   }

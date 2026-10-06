@@ -8,7 +8,7 @@ interface WelcomePageProps {
 
 const CAROUSEL_SLIDES = [
   {
-    title: 'Beli Saham di Stockbit Aja',
+    title: 'Beli Saham di BrusaSCS Aja',
     subtitle: 'Swipe. Order. Done. Semudah itu.\nTanpa harus baca manual.'
   },
   {
@@ -282,7 +282,7 @@ export function WelcomePage({ onLogin }: WelcomePageProps) {
         <div className="flex items-center cursor-default">
           <div className="relative flex items-center">
             <span className="text-[22px] font-black tracking-tight text-[#111827]">
-              Stockbit
+              BrusaSCS
             </span>
             {/* Pixel / Bar Mark Icon next to Logo */}
             <div className="ml-1 -mt-2 flex flex-col gap-[2px]">

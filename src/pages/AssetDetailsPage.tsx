@@ -12,15 +12,18 @@ import { BuyOrderPage } from './BuyOrderPage';
 import { PortfolioDetailPage } from './PortfolioDetailPage';
 import { CreatePostPage } from './CreatePostPage';
 import { useAuth } from '../contexts/AuthContext';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { ref, onValue, set } from 'firebase/database';
 import { ALL_GLOBAL_ASSETS, getAssetLogo, getAssetName, isIDXStock } from '../lib/assetsData';
 import { AssetLogo } from '../components/AssetLogo';
 import { MyInvestmentCard } from '../components/MyInvestmentCard';
 import { RealTimeAssetChart } from '../components/RealTimeAssetChart';
+import { RealTimeStreamNews } from '../components/RealTimeStreamNews';
+import { RealTimeScalpingOrderbook } from '../components/RealTimeScalpingOrderbook';
 import { FinancialStatementsView } from '../components/FinancialStatementsView';
 import { CompanyProfileView } from '../components/CompanyProfileView';
 import { detectAssetType, getAssetEngine, DEFAULT_USD_TO_IDR } from '../engines';
+import { getLocalPosition } from '../lib/portfolioManager';
 
 interface AssetDetailsPageProps {
   symbol: string;
@@ -62,6 +65,7 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
   const [streamSearch, setStreamSearch] = useState('');
   const [timeframe, setTimeframe] = useState('1D');
   const [showBuyOrder, setShowBuyOrder] = useState(false);
+  const [buyOrderInitialMode, setBuyOrderInitialMode] = useState<'fast' | 'limit'>('fast');
   const [showPortfolioDetail, setShowPortfolioDetail] = useState(false);
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [isStarred, setIsStarred] = useState(false);
@@ -73,70 +77,105 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
 
   useEffect(() => {
     const pricesRef = ref(db, 'assetPrices');
-    const unsub = onValue(pricesRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const val = snapshot.val();
-        const map: Record<string, number> = {};
-        Object.entries(val).forEach(([sym, data]: [string, any]) => {
-          const p = typeof data === 'object' ? data.price : Number(data);
-          map[sym] = p;
-          map[sym.toUpperCase().replace('USDT', '')] = p;
-        });
-        setAssetPrices(map);
-
-        const currentP = map[symbol] || map[displaySymbol] || map[`${displaySymbol}USDT`];
-        if (currentP && currentP > 0) {
-          setLiveNumericPrice(prev => {
-            if (prev > 0 && Math.abs(prev - currentP) > 0.0001) {
-              setPriceFlash(currentP > prev ? 'up' : 'down');
-              setTimeout(() => setPriceFlash(null), 500);
-            }
-            return currentP;
+    const unsub = onValue(
+      pricesRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const val = snapshot.val();
+          const map: Record<string, number> = {};
+          Object.entries(val).forEach(([sym, data]: [string, any]) => {
+            const p = typeof data === 'object' ? data.price : Number(data);
+            map[sym] = p;
+            map[sym.toUpperCase().replace('USDT', '')] = p;
           });
+          setAssetPrices(map);
+
+          const currentP = map[symbol] || map[displaySymbol] || map[`${displaySymbol}USDT`];
+          if (currentP && currentP > 0) {
+            setLiveNumericPrice(prev => {
+              if (prev > 0 && Math.abs(prev - currentP) > 0.0001) {
+                setPriceFlash(currentP > prev ? 'up' : 'down');
+                setTimeout(() => setPriceFlash(null), 500);
+              }
+              return currentP;
+            });
+          }
         }
+      },
+      (err) => {
+        console.warn('[AssetDetailsPage] pricesRef notice:', err.message);
       }
-    });
-    return () => unsub();
+    );
+    return () => {
+      try {
+        unsub();
+      } catch {}
+    };
   }, [symbol, displaySymbol]);
 
   // User position & investment card state
   const { user } = useAuth();
   const activeUid = user?.uid || 'demo_user';
-  const [userPosition, setUserPosition] = useState<{
-    symbol: string;
-    stockName: string;
-    lot: number;
-    avgPrice: number;
-    totalCost: number;
-  } | null>(null);
+  const [userPosition, setUserPosition] = useState<any | null>(() => getLocalPosition(activeUid, symbol));
 
-  // Subscribe to user position for this symbol
+  // Listen to local positions changes
   useEffect(() => {
+    const handlePosChange = () => {
+      const pos = getLocalPosition(activeUid, symbol);
+      setUserPosition(pos);
+    };
+    window.addEventListener('garuda_positions_changed' as any, handlePosChange);
+    return () => {
+      window.removeEventListener('garuda_positions_changed' as any, handlePosChange);
+    };
+  }, [activeUid, symbol]);
+
+  // Subscribe to user position for this symbol from Firebase RTDB
+  useEffect(() => {
+    if (!activeUid) return;
     const posRef = ref(db, `users/${activeUid}/positions`);
-    const unsubscribe = onValue(posRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.val();
-        const positionsList = Object.values(data) as any[];
-        const normSymbol = symbol.toUpperCase().replace('USDT', '');
-        const match = positionsList.find((p: any) => 
-          p.symbol?.toUpperCase() === symbol.toUpperCase() ||
-          p.symbol?.toUpperCase() === normSymbol ||
-          p.symbol?.toUpperCase() === `${normSymbol}USDT`
-        );
-        if (match) {
-          setUserPosition(match);
-        } else {
-          setUserPosition(null);
+    const unsubscribe = onValue(
+      posRef, 
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          const positionsList = Object.values(data) as any[];
+          const normSymbol = symbol.toUpperCase().replace('USDT', '');
+          const match = positionsList.find((p: any) => 
+            p.symbol?.toUpperCase() === symbol.toUpperCase() ||
+            p.symbol?.toUpperCase() === normSymbol ||
+            p.symbol?.toUpperCase() === `${normSymbol}USDT`
+          );
+          if (match) {
+            setUserPosition(match);
+          }
         }
-      } else {
-        setUserPosition(null);
+      },
+      (err) => {
+        console.warn('[AssetDetailsPage] posRef notice:', err.message);
       }
-    });
-    return () => unsubscribe();
+    );
+    return () => {
+      try {
+        unsubscribe();
+      } catch {}
+    };
   }, [activeUid, symbol]);
 
   const [chartData, setChartData] = useState<{ time: string; value: number }[]>([]);
   const [assetData, setAssetData] = useState(() => {
+    if (displaySymbol === 'TRUE') {
+      return {
+        price: '89',
+        change: '+22',
+        pct: '+32.84%',
+        up: true,
+        high: '90',
+        low: '67',
+        prevClose: 67,
+        volume: '18.4M Lot',
+      };
+    }
     const formatted = isIdr 
       ? Math.round(initialPriceVal).toLocaleString('id-ID')
       : (initialPriceVal >= 1000 ? initialPriceVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : initialPriceVal.toFixed(2));
@@ -455,33 +494,39 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
             {/* Ticker Row */}
             <div className="flex items-center gap-1.5 flex-wrap">
               <div className="flex items-center gap-1 cursor-pointer">
-                <h1 className="text-[20px] font-extrabold text-gray-900 tracking-tight">{displaySymbol}</h1>
+                <h1 className="text-[22px] font-black text-gray-900 tracking-tight">{displaySymbol}</h1>
                 <ChevronDown className="w-4 h-4 text-gray-500" strokeWidth={2.5} />
               </div>
               
-              {/* Engine Badges */}
-              <div className="flex items-center gap-1.5 ml-1">
-                <span className={cn(
-                  "px-2 py-0.5 rounded text-[10px] font-black uppercase flex items-center gap-1",
-                  assetType === 'crypto' ? "bg-amber-100 text-amber-800" :
-                  assetType === 'stock_us' ? "bg-blue-100 text-blue-800" : "bg-emerald-100 text-emerald-800"
-                )}>
-                  {engine.market}
+              {/* Special Notation Pill matching Stockbit screenshot */}
+              {displaySymbol === 'TRUE' ? (
+                <span className="border border-amber-400 bg-amber-50 text-amber-800 text-[10px] font-black px-1.5 py-0.5 rounded tracking-wide">
+                  L · Y
                 </span>
-                <span className={cn(
-                  "text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1 border",
-                  marketStatus.isOpen 
-                    ? "bg-emerald-50 text-[#00B26A] border-emerald-200" 
-                    : "bg-gray-100 text-gray-500 border-gray-200"
-                )}>
-                  <span className={cn("w-1.5 h-1.5 rounded-full", marketStatus.isOpen ? "bg-[#00B26A] animate-ping" : "bg-gray-400")} />
-                  {marketStatus.status}
-                </span>
-              </div>
+              ) : (
+                <div className="flex items-center gap-1.5 ml-1">
+                  <span className={cn(
+                    "px-2 py-0.5 rounded text-[10px] font-black uppercase flex items-center gap-1",
+                    assetType === 'crypto' ? "bg-amber-100 text-amber-800" :
+                    assetType === 'stock_us' ? "bg-blue-100 text-blue-800" : "bg-emerald-100 text-emerald-800"
+                  )}>
+                    {engine.market}
+                  </span>
+                  <span className={cn(
+                    "text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1 border",
+                    marketStatus.isOpen 
+                      ? "bg-emerald-50 text-[#00B26A] border-emerald-200" 
+                      : "bg-gray-100 text-gray-500 border-gray-200"
+                  )}>
+                    <span className={cn("w-1.5 h-1.5 rounded-full", marketStatus.isOpen ? "bg-[#00B26A] animate-ping" : "bg-gray-400")} />
+                    {marketStatus.status}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Full company name */}
-            <p className="text-[12px] text-gray-500 font-medium mt-0.5">{fullName}</p>
+            <p className="text-[12.5px] text-gray-500 font-medium mt-0.5">{displaySymbol === 'TRUE' ? 'Triniti Dinamik Tbk' : fullName}</p>
           </div>
 
           {/* Official High-Res Asset Logo */}
@@ -492,13 +537,17 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
 
         {/* PRICE DISPLAY */}
         <div className="flex flex-col mt-2">
-          <h2 className="text-[32px] font-extrabold text-gray-900 leading-none tracking-tight font-mono">
-            {isIdr ? `Rp ${assetData.price}` : `$${assetData.price}`}
+          <h2 className={cn(
+            "text-[32px] font-extrabold text-gray-900 leading-none tracking-tight font-mono transition-colors duration-200",
+            priceFlash === 'up' && "text-[#00AA5B]",
+            priceFlash === 'down' && "text-[#e11d48]"
+          )}>
+            {isIdr ? assetData.price : `$${assetData.price}`}
           </h2>
           <div className="flex items-center gap-1.5 mt-1.5">
             <span className={cn(
               "text-[13px] font-bold flex items-center gap-0.5",
-              assetData.up ? "text-[#00B26A]" : "text-[#e11d48]"
+              assetData.up ? "text-[#00AA5B]" : "text-[#e11d48]"
             )}>
               {assetData.up ? '↗' : '↙'} {assetData.change} ({assetData.pct})
             </span>
@@ -508,11 +557,11 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
 
         {/* CATEGORY / TAG PILLS */}
         <div className="flex items-center gap-2 mt-2.5">
-          <span className="border border-[#00B26A] text-[#00B26A] text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
-            {assetType === 'crypto' ? 'Cryptocurrency' : assetType === 'stock_us' ? 'US Equity' : 'Saham IDX'}
+          <span className="border border-[#00AA5B] text-[#00AA5B] text-[11px] font-medium px-2 py-0.5 rounded">
+            {displaySymbol === 'TRUE' ? 'Developer Properti' : (assetType === 'crypto' ? 'Cryptocurrency' : assetType === 'stock_us' ? 'US Equity' : 'Saham IDX')}
           </span>
-          <span className="border border-gray-200 text-gray-600 text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
-            {assetType === 'crypto' ? '24/7 Trading' : (assetType === 'stock_us' ? 'NYSE/NASDAQ' : 'Papan Utama BEI')}
+          <span className="border border-cyan-500 text-cyan-600 text-[11px] font-medium px-2 py-0.5 rounded">
+            {displaySymbol === 'TRUE' ? 'DBX' : (assetType === 'crypto' ? '24/7 Trading' : (assetType === 'stock_us' ? 'NYSE/NASDAQ' : 'Papan Utama BEI'))}
           </span>
         </div>
       </div>
@@ -529,13 +578,26 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
         />
       </div>
 
-      {/* BIG GREEN "BELI" BUTTON (MATCHING SCREENSHOT) */}
-      <div className="px-4 mt-3 mb-3">
+      {/* TRADING ACTION BUTTONS (BELI & FAST ORDER MATCHING STOCKBIT) */}
+      <div className="px-4 mt-3 mb-3 flex items-center gap-2">
         <button 
-          onClick={() => setShowBuyOrder(true)} 
-          className="w-full bg-[#00AA5B] hover:bg-[#009650] active:scale-[0.99] text-white font-bold py-3 rounded-lg text-base shadow-xs transition-all flex items-center justify-center cursor-pointer"
+          onClick={() => {
+            setBuyOrderInitialMode('fast');
+            setShowBuyOrder(true);
+          }} 
+          className="flex-1 bg-[#D1F4E0] hover:bg-[#bbf0d2] active:scale-[0.99] text-[#008040] font-bold py-3.5 rounded-lg text-sm border border-[#00AA5B]/30 shadow-2xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
         >
-          Beli {displaySymbol}
+          <Zap className="w-4 h-4 text-[#00AA5B] fill-[#00AA5B]" />
+          <span>Fast Order</span>
+        </button>
+        <button 
+          onClick={() => {
+            setBuyOrderInitialMode('fast');
+            setShowBuyOrder(true);
+          }} 
+          className="flex-2 bg-[#00AA5B] hover:bg-[#009650] active:scale-[0.99] text-white font-extrabold py-3.5 rounded-lg text-base shadow-xs transition-all flex items-center justify-center cursor-pointer"
+        >
+          Beli
         </button>
       </div>
 
@@ -583,7 +645,7 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
         )}
       </div>
 
-      {/* TAB CONTENT: STREAM (DEFAULT) */}
+      {/* TAB CONTENT: STREAM (DEFAULT - REAL-TIME BREAKING NEWS & EMITEN DISCLOSURE) */}
       {activeTab === 'STREAM' && (
         <div className="pb-24 bg-white">
           {/* EXACT STOCKBIT USER INVESTMENT CARD IF POSITION EXISTS */}
@@ -604,101 +666,16 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
             );
           })()}
 
-          {/* Search bar inside Stream */}
-          <div className="px-4 py-2">
-            <div className="flex items-center gap-2 bg-gray-50 border border-gray-100 rounded-lg px-3 py-2">
-              <Search className="w-4 h-4 text-gray-400" />
-              <input 
-                type="text"
-                value={streamSearch}
-                onChange={(e) => setStreamSearch(e.target.value)}
-                placeholder="Cari Stream"
-                className="w-full bg-transparent text-xs text-gray-800 outline-none placeholder:text-gray-400 font-medium"
-              />
-            </div>
-          </div>
-
-          {/* Stream Feed Posts */}
-          <div className="divide-y divide-gray-100 mt-1">
-            {streamPosts
-              .filter(p => !streamSearch || p.text.toLowerCase().includes(streamSearch.toLowerCase()))
-              .map((post, idx) => (
-                <div key={`stream-post-${post.id}-${idx}`} className="p-4 hover:bg-gray-50/50 transition-colors">
-                  {/* Author Row */}
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2.5">
-                      <img 
-                        src={post.avatar} 
-                        alt={post.author} 
-                        className="w-10 h-10 rounded-full object-cover border border-gray-200" 
-                      />
-                      <div>
-                        <div className="flex items-center gap-1">
-                          <span className="text-[13px] font-bold text-gray-900">{post.author}</span>
-                          {post.isVerified && (
-                            <span className="w-3.5 h-3.5 rounded-full bg-[#00B26A] flex items-center justify-center text-white">
-                              <Check className="w-2.5 h-2.5 stroke-[3]" />
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] text-gray-400 font-normal">{post.time}</span>
-                      </div>
-                    </div>
-                    <button className="text-gray-400 hover:text-gray-600">
-                      <MoreHorizontal className="w-5 h-5" />
-                    </button>
-                  </div>
-
-                  {/* Post Content */}
-                  <p className="text-[14px] text-gray-900 leading-snug font-normal mb-2">
-                    {post.text}
-                  </p>
-
-                  {/* Tags */}
-                  {post.tags && (
-                    <p className="text-[13px] font-medium text-[#00AA5B] mb-2.5">
-                      {post.tags}
-                    </p>
-                  )}
-
-                  {/* Attached Image Banner if matching screenshot */}
-                  {post.hasImage && (
-                    <div className="mt-2 mb-3 rounded-xl overflow-hidden border border-gray-200 relative bg-gradient-to-r from-red-900 via-amber-950 to-black p-4 text-center text-white shadow-xs">
-                      <div className="flex items-center justify-center gap-2 mb-1">
-                        <div className="w-4 h-2.5 rounded-xs overflow-hidden flex flex-col border border-white/30">
-                          <div className="bg-red-600 h-1/2 w-full" />
-                          <div className="bg-white h-1/2 w-full" />
-                        </div>
-                        <span className="text-xs font-bold tracking-widest text-amber-300 uppercase">INDONESIA MAJU</span>
-                      </div>
-                      <h4 className="text-2xl font-black tracking-wider text-amber-400 drop-shadow-md">
-                        PIDATO PRESIDEN
-                      </h4>
-                      <p className="text-[10px] text-gray-300 mt-1">Arah Pertumbuhan Ekonomi & Stabilitas Sektor Finansial</p>
-                    </div>
-                  )}
-
-                  {/* Engagement Bar */}
-                  <div className="flex items-center justify-between text-gray-400 text-xs pt-1 max-w-[280px]">
-                    <button className="flex items-center gap-1 hover:text-emerald-600">
-                      <ThumbsUp className="w-4 h-4" />
-                      <span className="text-[11px] font-medium">{post.likes}</span>
-                    </button>
-                    <button className="flex items-center gap-1 hover:text-rose-600">
-                      <ThumbsDown className="w-4 h-4" />
-                      <span className="text-[11px] font-medium">{post.dislikes}</span>
-                    </button>
-                    <button className="hover:text-blue-600">
-                      <Share2 className="w-4 h-4" />
-                    </button>
-                    <button className="hover:text-emerald-600 flex items-center gap-1">
-                      <MessageCircle className="w-4 h-4" />
-                      <span className="text-[11px] font-medium">{post.comments}</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
-          </div>
+          {/* REAL-TIME STREAM NEWS FEED */}
+          <RealTimeStreamNews
+            symbol={symbol}
+            displaySymbol={displaySymbol}
+            fullName={displaySymbol === 'TRUE' ? 'Triniti Dinamik Tbk' : fullName}
+            streamSearch={streamSearch}
+            setStreamSearch={setStreamSearch}
+            streamFilter={streamFilter}
+            setStreamFilter={setStreamFilter}
+          />
         </div>
       )}
 
@@ -750,34 +727,23 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
         </div>
       )}
 
-      {/* TAB CONTENT: ORDERBOOK */}
+      {/* TAB CONTENT: ORDERBOOK (REAL-TIME MOVING SCALPING LADDER & RUNNING TRADE TAPE) */}
       {activeTab === 'ORDERBOOK' && (
         <div className="pb-24 bg-white">
-          <div className="grid grid-cols-[1fr_2fr_1.5fr_1.5fr_2fr_1fr] gap-1 px-3 py-3 text-[11px] font-bold text-gray-900 border-b border-gray-100 text-center bg-gray-50/50">
-            <div className="text-left">Freq</div>
-            <div className="text-right pr-2">Lot/Qty</div>
-            <div>Bid (Beli)</div>
-            <div>Ask (Jual)</div>
-            <div className="text-left pl-2">Lot/Qty</div>
-            <div className="text-right">Freq</div>
-          </div>
-
-          <div className="divide-y divide-gray-50">
-            {Array.from({ length: 5 }).map((_, i) => {
-              const bid = orderBook.bids[i] || { price: '-', qty: '-' };
-              const ask = orderBook.asks[i] || { price: '-', qty: '-' };
-              return (
-                <div key={i} className="grid grid-cols-[1fr_2fr_1.5fr_1.5fr_2fr_1fr] gap-1 px-3 py-2.5 text-[11px] text-center items-center">
-                  <div className="text-left text-purple-600 font-medium">{bid.qty !== '-' ? Math.floor(Math.random() * 40) + 10 : '-'}</div>
-                  <div className="text-right pr-2 font-semibold text-gray-800">{bid.qty}</div>
-                  <div className="font-bold text-[#00B26A]">{bid.price}</div>
-                  <div className="font-bold text-[#e11d48]">{ask.price}</div>
-                  <div className="text-left pl-2 font-semibold text-gray-800">{ask.qty}</div>
-                  <div className="text-right text-purple-600 font-medium">{ask.qty !== '-' ? Math.floor(Math.random() * 40) + 10 : '-'}</div>
-                </div>
-              );
-            })}
-          </div>
+          <RealTimeScalpingOrderbook
+            symbol={symbol}
+            displaySymbol={displaySymbol}
+            currentPrice={liveNumericPrice > 0 ? liveNumericPrice : (assetPrices[symbol] ?? assetPrices[displaySymbol] ?? initialPriceVal ?? 89)}
+            previousClose={assetData.prevClose || (displaySymbol === 'TRUE' ? 67 : 89)}
+            isIdr={isIdr}
+            onPriceSelect={(p) => {
+              setBuyOrderInitialMode('fast');
+              setShowBuyOrder(true);
+            }}
+            onOrderSuccess={() => {
+              // Position updated
+            }}
+          />
         </div>
       )}
 
@@ -991,8 +957,12 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
         <div className="fixed inset-0 z-[200] bg-white">
           <BuyOrderPage 
             symbol={symbol} 
+            initialMode={buyOrderInitialMode}
             onBack={() => setShowBuyOrder(false)} 
-            onOrderSuccess={() => setShowBuyOrder(false)} 
+            onOrderSuccess={() => {
+              setShowBuyOrder(false);
+              onBack();
+            }} 
           />
         </div>
       )}

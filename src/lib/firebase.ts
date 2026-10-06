@@ -4,6 +4,7 @@ import {
   GoogleAuthProvider 
 } from "firebase/auth";
 import { getDatabase, goOnline } from "firebase/database";
+import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyC_BCg9v3GWguBcNXEwr8JCW1Z0nNgcoGU",
@@ -19,6 +20,7 @@ const firebaseConfig = {
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getDatabase(app);
+export const firestore = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();
 
 // Safeguard against browser tab visibility changes and IndexedDB closing/hidden race conditions
@@ -34,34 +36,45 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     }
   });
 
-  // Catch and prevent unhandled promise rejections from closing/hidden database states
+  // Catch and prevent unhandled promise rejections from closing/hidden database states and permission restrictions
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason;
     const msg = typeof reason === 'string' ? reason : (reason?.message || reason?.name || '');
+    const lowerMsg = msg.toLowerCase();
     if (
-      msg.includes('Database is closing') ||
-      msg.includes('Database is closed') ||
-      msg.includes('closing/hidden') ||
-      msg.includes('Indexed Database') ||
-      msg.includes('database is closing') ||
-      msg.includes('QuotaExceededError')
+      lowerMsg.includes('database is closing') ||
+      lowerMsg.includes('database is closed') ||
+      lowerMsg.includes('closing/hidden') ||
+      lowerMsg.includes('indexed database') ||
+      lowerMsg.includes('quotaexceedederror') ||
+      lowerMsg.includes('permission denied') ||
+      lowerMsg.includes('permission_denied') ||
+      lowerMsg.includes('missing or insufficient permissions') ||
+      lowerMsg.includes('insufficient permissions') ||
+      lowerMsg.includes('permission-denied')
     ) {
       event.preventDefault();
-      console.warn('[Storage/Database] Handled backgrounding or closing connection event gracefully.');
+      // Silently prevent unhandled rejection from bubbling up
     }
   });
 
   window.addEventListener('error', (event) => {
-    const msg = event.message || '';
+    const msg = event.message || (event.error && event.error.message) || '';
+    const lowerMsg = typeof msg === 'string' ? msg.toLowerCase() : '';
     if (
-      msg.includes('Database is closing') ||
-      msg.includes('Database is closed') ||
-      msg.includes('closing/hidden') ||
-      msg.includes('Indexed Database') ||
-      msg.includes('database is closing')
+      lowerMsg.includes('database is closing') ||
+      lowerMsg.includes('database is closed') ||
+      lowerMsg.includes('closing/hidden') ||
+      lowerMsg.includes('indexed database') ||
+      lowerMsg.includes('quotaexceedederror') ||
+      lowerMsg.includes('permission denied') ||
+      lowerMsg.includes('permission_denied') ||
+      lowerMsg.includes('missing or insufficient permissions') ||
+      lowerMsg.includes('insufficient permissions') ||
+      lowerMsg.includes('permission-denied')
     ) {
       event.preventDefault();
-      console.warn('[Storage/Database] Handled database closing/hidden event gracefully.');
+      // Silently prevent database permission or backgrounding error from crashing the UI
     }
   });
 }

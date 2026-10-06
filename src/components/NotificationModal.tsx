@@ -59,20 +59,28 @@ export function NotificationModal({
                   key={`notif-${notif.id || idx}-${idx}`}
                   className="p-3.5 bg-gray-50/80 hover:bg-emerald-50/40 rounded-xl border border-gray-100 transition-colors flex items-start gap-3"
                 >
-                  <div className="shrink-0 mt-0.5">
-                    {isWithdraw ? (
-                      <div className="w-9 h-9 rounded-lg bg-emerald-100 text-[#00B26A] flex items-center justify-center">
-                        <ArrowUpRight className="w-5 h-5 stroke-[2.5]" />
-                      </div>
-                    ) : isDeposit ? (
-                      <div className="w-9 h-9 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
-                        <ArrowDownLeft className="w-5 h-5 stroke-[2.5]" />
-                      </div>
-                    ) : (
-                      <div className="w-9 h-9 rounded-lg bg-gray-100 text-gray-600 flex items-center justify-center">
-                        <CheckCircle2 className="w-5 h-5" />
-                      </div>
-                    )}
+                  <div className="relative shrink-0 mt-0.5">
+                    <div className="w-9 h-9 rounded-lg bg-white border border-gray-100 overflow-hidden shadow-2xs flex items-center justify-center p-0.5">
+                      <img 
+                        src="/logo.jpg" 
+                        alt="Logo" 
+                        className="w-full h-full object-cover rounded-md"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    </div>
+                    <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full flex items-center justify-center text-white border-2 border-white shadow-2xs ${
+                      isWithdraw ? 'bg-[#00B26A]' : isDeposit ? 'bg-blue-600' : 'bg-emerald-500'
+                    }`}>
+                      {isWithdraw ? (
+                        <ArrowUpRight className="w-2 h-2 stroke-[3]" />
+                      ) : isDeposit ? (
+                        <ArrowDownLeft className="w-2 h-2 stroke-[3]" />
+                      ) : (
+                        <CheckCircle2 className="w-2 h-2" />
+                      )}
+                    </span>
                   </div>
 
                   <div className="flex-1 min-w-0">

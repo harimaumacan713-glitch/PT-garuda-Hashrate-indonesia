@@ -7,12 +7,28 @@ type BottomNavProps = {
   onChange: (tab: string) => void;
 };
 
+const PortfolioIcon = ({ className, strokeWidth = 1.75 }: { className?: string; strokeWidth?: number }) => (
+  <svg 
+    viewBox="0 0 24 24" 
+    fill="none" 
+    stroke="currentColor" 
+    strokeWidth={strokeWidth} 
+    strokeLinecap="round" 
+    strokeLinejoin="round" 
+    className={className}
+  >
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 12V5" />
+    <path d="M12 12h7" />
+  </svg>
+);
+
 const tabs = [
   { id: 'watchlist', label: 'Watchlist', icon: Star },
   { id: 'stream', label: 'Stream', icon: FileText },
   { id: 'search', label: 'Search', icon: Search },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
-  { id: 'portfolio', label: 'Portfolio', icon: PieChart },
+  { id: 'portfolio', label: 'Portfolio', icon: PortfolioIcon },
 ];
 
 export function BottomNav({ activeTab, onChange }: BottomNavProps) {

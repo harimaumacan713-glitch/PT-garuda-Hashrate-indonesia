@@ -1,3 +1,7 @@
+import { IDX_STOCKS_DATA, getIDXLogoUrl } from './idxStocksData';
+
+export { getIDXLogoUrl, IDX_STOCKS_DATA };
+
 // OFFICIAL HIGH-FIDELITY VECTOR SVG LOGOS FOR ALL ASSETS
 // Formatted as crisp data-URIs / SVG so they render instantly with 100% reliability, zero network latency, and razor-sharp clarity.
 
@@ -212,6 +216,119 @@ export const LOGO_LABA = svgDataUri(`
   <circle cx="50" cy="50" r="30" fill="#FFFFFF"/>
   <path d="M50 26 L64 64 L36 64 Z" fill="#059669"/>
   <text x="50" y="85" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="10" font-weight="900" text-anchor="middle">LABA</text>
+</svg>
+`);
+
+export const LOGO_JAYA = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+    <linearGradient id="jaya_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="url(#jaya_grad)"/>
+  <g transform="translate(50, 42) scale(0.9)">
+    <path d="M-28 10 C-30 -2, -18 -16, 0 -16 C18 -16, 30 -2, 28 10 C27 16, -27 16, -28 10 Z" fill="#FFFBEB"/>
+    <path d="M-15 4 C-12 -6, -8 -10, -5 -11" stroke="#D97706" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M-3 6 C0 -4, 3 -10, 6 -11" stroke="#D97706" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M9 4 C12 -4, 15 -8, 17 -10" stroke="#D97706" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M-22 18 C-10 24, 10 24, 22 18" stroke="#FEF3C7" stroke-width="2" stroke-linecap="round" fill="none"/>
+  </g>
+  <text x="50" y="74" fill="#FFFFFF" font-family="'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="900" text-anchor="middle" letter-spacing="1">JAYA</text>
+  <text x="50" y="86" fill="#FEF3C7" font-family="'Helvetica Neue', Arial, sans-serif" font-size="9" font-weight="700" text-anchor="middle" letter-spacing="0.5">BAKERY</text>
+</svg>
+`);
+
+export const LOGO_ROTI = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+    <linearGradient id="roti_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00529C"/>
+      <stop offset="100%" stop-color="#002D62"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="url(#roti_grad)"/>
+  <g transform="translate(50, 40) scale(0.85)">
+    <path d="M-22 -14 C-26 -26, -10 -28, 0 -22 C10 -28, 26 -26, 22 -14 C24 8, 20 22, 16 26 C-16 26, -20 22, -22 -14 Z" fill="#F8A01A"/>
+    <path d="M-18 -11 C-21 -21, -8 -23, 0 -18 C8 -23, 21 -21, 18 -11 C19 6, 16 18, 13 22 C-13 22, -16 18, -18 -11 Z" fill="#FFFDF0"/>
+    <circle cx="-5" cy="2" r="2.5" fill="#F8A01A"/>
+    <circle cx="5" cy="0" r="2.5" fill="#F8A01A"/>
+    <circle cx="0" cy="10" r="2" fill="#F8A01A"/>
+  </g>
+  <text x="50" y="78" fill="#FFFFFF" font-family="'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="900" text-anchor="middle" letter-spacing="1">ROTI</text>
+  <text x="50" y="88" fill="#F8A01A" font-family="Arial, sans-serif" font-size="7" font-weight="800" text-anchor="middle" letter-spacing="1">SARI ROTI</text>
+</svg>
+`);
+
+export const LOGO_ENZO = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <circle cx="50" cy="50" r="48" fill="#00A3E0"/>
+  <text x="50" y="64" fill="#FFFFFF" font-family="'Arial Black', Impact, sans-serif" font-size="34" font-weight="900" font-style="italic" text-anchor="middle" letter-spacing="-1">MAP</text>
+</svg>
+`);
+
+export const LOGO_JARR = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <circle cx="50" cy="50" r="48" fill="#8C2B2B"/>
+  <rect x="20" y="30" width="60" height="40" rx="20" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="50" y="56" fill="#FFFFFF" font-family="'Arial Black', Impact, sans-serif" font-size="20" font-weight="900" text-anchor="middle" letter-spacing="1">JAR</text>
+</svg>
+`);
+
+export const LOGO_CUAN = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <circle cx="50" cy="50" r="48" fill="#0C6554"/>
+  <rect x="29" y="29" width="42" height="42" rx="4" transform="rotate(45 50 50)" fill="#EAB308" stroke="#0C6554" stroke-width="2"/>
+  <circle cx="50" cy="50" r="14" fill="#0C6554"/>
+</svg>
+`);
+
+export const LOGO_DSSA = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <circle cx="50" cy="50" r="48" fill="#DC2626"/>
+  <circle cx="50" cy="50" r="34" fill="none" stroke="#FFFFFF" stroke-width="5"/>
+  <path d="M26 50 C26 34, 45 28, 62 38 C54 44, 42 42, 38 52 C35 58, 38 66, 44 70 C33 66, 26 58, 26 50 Z" fill="#FFFFFF"/>
+  <circle cx="58" cy="50" r="9.5" fill="#FFFFFF"/>
+</svg>
+`);
+
+export const LOGO_PTRO = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <circle cx="50" cy="50" r="48" fill="#0C6855"/>
+  <g transform="translate(50, 50) rotate(-22) translate(-50, -50)">
+    <rect x="30" y="26" width="9" height="48" rx="2.5" fill="#FFFFFF"/>
+    <rect x="46" y="26" width="9" height="48" rx="2.5" fill="#FFFFFF"/>
+    <rect x="62" y="26" width="9" height="48" rx="2.5" fill="#FFFFFF"/>
+  </g>
+</svg>
+`);
+
+export const LOGO_BUMI = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <circle cx="50" cy="50" r="48" fill="#18181B"/>
+  <path d="M50 25 C63 25, 75 36, 75 50 C75 63, 63 75, 50 75 C38 75, 27 65, 27 52 C27 41, 36 33, 47 33 C55 33, 63 39, 63 48 C63 55, 57 60, 50 60 C45 60, 40 56, 40 51 C40 48, 43 45, 46 45 C48 45, 50 47, 50 49" fill="none" stroke="#34D399" stroke-width="2.8" stroke-linecap="round"/>
+</svg>
+`);
+
+export const LOGO_SRSN = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <circle cx="50" cy="50" r="48" fill="#15803D"/>
+  <path d="M50 20 L50 80" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <path d="M50 35 Q35 30 32 42 Q40 44 50 40" fill="#F97316"/>
+  <path d="M50 35 Q65 30 68 42 Q60 44 50 40" fill="#FFFFFF"/>
+  <path d="M50 50 Q35 45 32 57 Q40 59 50 55" fill="#F97316"/>
+  <path d="M50 50 Q65 45 68 57 Q60 59 50 55" fill="#FFFFFF"/>
+  <path d="M50 65 Q35 60 32 72 Q40 74 50 70" fill="#F97316"/>
+  <path d="M50 65 Q65 60 68 72 Q60 74 50 70" fill="#FFFFFF"/>
+</svg>
+`);
+
+export const LOGO_SINI = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <circle cx="50" cy="50" r="48" fill="#DC2626"/>
+  <path d="M38 70 C36 48, 47 38, 56 30 C59 27, 63 25, 65 29 C67 33, 60 39, 55 43 C49 49, 47 58, 49 66 C51 70, 43 72, 38 70 Z" fill="#FFFFFF"/>
+  <circle cx="60" cy="27" r="4" fill="#FFFFFF"/>
 </svg>
 `);
 
@@ -616,90 +733,7 @@ export const ALL_GLOBAL_ASSETS: AssetMeta[] = [
   // ==========================================
   // SAHAM INDONESIA (IDX) - 11 SEKTOR RESMI
   // ==========================================
-
-  // 1. BASIC-IND (Bahan Baku & Tambang Mineral)
-  { symbol: 'ANTM', name: 'PT Aneka Tambang Tbk', category: 'Saham IDX', logo: LOGO_ANTM, basePrice: 3070, currency: 'IDR', sector: 'Basic Materials', idxSector: 'BASIC-IND', marketCap: 'Rp 73 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'AMMN', name: 'PT Amman Mineral Internasional Tbk', category: 'Saham IDX', logo: LOGO_AMMN, basePrice: 4270, currency: 'IDR', sector: 'Basic Materials', idxSector: 'BASIC-IND', marketCap: 'Rp 309 T', indices: ['IDX30', 'LQ45', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'INCO', name: 'PT Vale Indonesia Tbk', category: 'Saham IDX', logo: generateFallbackBadge('INCO'), basePrice: 5225, currency: 'IDR', sector: 'Basic Materials', idxSector: 'BASIC-IND', marketCap: 'Rp 52 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'TPIA', name: 'PT Chandra Asri Pacific Tbk', category: 'Saham IDX', logo: LOGO_TPIA, basePrice: 2010, currency: 'IDR', sector: 'Basic Materials', idxSector: 'BASIC-IND', marketCap: 'Rp 174 T', indices: ['KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'INKP', name: 'PT Indah Kiat Pulp & Paper Tbk', category: 'Saham IDX', logo: generateFallbackBadge('INKP'), basePrice: 8500, currency: 'IDR', sector: 'Basic Materials', idxSector: 'BASIC-IND', marketCap: 'Rp 46 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'TKIM', name: 'PT Pabrik Kertas Tjiwi Kimia Tbk', category: 'Saham IDX', logo: generateFallbackBadge('TKIM'), basePrice: 7600, currency: 'IDR', sector: 'Basic Materials', idxSector: 'BASIC-IND', marketCap: 'Rp 24 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'MDKA', name: 'PT Merdeka Copper Gold Tbk', category: 'Saham IDX', logo: generateFallbackBadge('MDKA'), basePrice: 2900, currency: 'IDR', sector: 'Basic Materials', idxSector: 'BASIC-IND', marketCap: 'Rp 70 T', indices: ['LQ45', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'SMGR', name: 'PT Semen Indonesia (Persero) Tbk', category: 'Saham IDX', logo: LOGO_SMGR, basePrice: 1580, currency: 'IDR', sector: 'Basic Materials', idxSector: 'BASIC-IND', marketCap: 'Rp 10.7 T', indices: ['IDX30', 'LQ45', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-
-  // 2. CYCLICAL (Barang Konsumen Siklikal)
-  { symbol: 'CNMA', name: 'PT Nusantara Sejahtera Raya (Cinema XXI) Tbk', category: 'Saham IDX', logo: generateFallbackBadge('CNMA'), basePrice: 95, currency: 'IDR', sector: 'Consumer Cyclicals', idxSector: 'CYCLICAL', marketCap: 'Rp 7.9 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'MAPI', name: 'PT Mitra Adiperkasa Tbk', category: 'Saham IDX', logo: generateFallbackBadge('MAPI'), basePrice: 1495, currency: 'IDR', sector: 'Consumer Cyclicals', idxSector: 'CYCLICAL', marketCap: 'Rp 24.8 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'ACES', name: 'PT Aspirasi Hidup Indonesia (Ace) Tbk', category: 'Saham IDX', logo: generateFallbackBadge('ACES'), basePrice: 354, currency: 'IDR', sector: 'Consumer Cyclicals', idxSector: 'CYCLICAL', marketCap: 'Rp 6.1 T', indices: ['LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'ERAA', name: 'PT Erajaya Swasembada Tbk', category: 'Saham IDX', logo: generateFallbackBadge('ERAA'), basePrice: 458, currency: 'IDR', sector: 'Consumer Cyclicals', idxSector: 'CYCLICAL', marketCap: 'Rp 7.3 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'AUTO', name: 'PT Astra Otoparts Tbk', category: 'Saham IDX', logo: generateFallbackBadge('AUTO'), basePrice: 2900, currency: 'IDR', sector: 'Consumer Cyclicals', idxSector: 'CYCLICAL', marketCap: 'Rp 14.0 T', indices: ['SRI-KEHATI', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-
-  // 3. ENERGY (Energi & Batu Bara & Migas)
-  { symbol: 'DEWA', name: 'PT Darma Henwa Tbk', category: 'Saham IDX', logo: generateFallbackBadge('DEWA'), basePrice: 420, currency: 'IDR', sector: 'Energy & Mining Services', idxSector: 'ENERGY', marketCap: 'Rp 9.2 T', indices: ['KOMPAS100', 'ISSI', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'BUMI', name: 'PT Bumi Resources Tbk', category: 'Saham IDX', logo: generateFallbackBadge('BUMI'), basePrice: 181, currency: 'IDR', sector: 'Energy & Coal', idxSector: 'ENERGY', marketCap: 'Rp 67.2 T', indices: ['KOMPAS100', 'ISSI', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'ADRO', name: 'PT Alamtri Resources Indonesia (Adaro) Tbk', category: 'Saham IDX', logo: LOGO_ADRO, basePrice: 2530, currency: 'IDR', sector: 'Energy & Coal', idxSector: 'ENERGY', marketCap: 'Rp 78 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'PTBA', name: 'PT Bukit Asam Tbk', category: 'Saham IDX', logo: LOGO_PTBA, basePrice: 2360, currency: 'IDR', sector: 'Energy & Coal', idxSector: 'ENERGY', marketCap: 'Rp 27 T', indices: ['IDX30', 'LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'PGAS', name: 'PT Perusahaan Gas Negara Tbk', category: 'Saham IDX', logo: generateFallbackBadge('PGAS'), basePrice: 1495, currency: 'IDR', sector: 'Energy & Utilities', idxSector: 'ENERGY', marketCap: 'Rp 36.2 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'MEDC', name: 'PT Medco Energi Internasional Tbk', category: 'Saham IDX', logo: generateFallbackBadge('MEDC'), basePrice: 1315, currency: 'IDR', sector: 'Energy & Oil/Gas', idxSector: 'ENERGY', marketCap: 'Rp 33.1 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'AKRA', name: 'PT AKR Corporindo Tbk', category: 'Saham IDX', logo: generateFallbackBadge('AKRA'), basePrice: 1400, currency: 'IDR', sector: 'Energy & Distribution', idxSector: 'ENERGY', marketCap: 'Rp 28.1 T', indices: ['LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'BREN', name: 'PT Barito Renewables Energy Tbk', category: 'Saham IDX', logo: LOGO_BREN, basePrice: 3570, currency: 'IDR', sector: 'Renewable Energy', idxSector: 'ENERGY', marketCap: 'Rp 477 T', indices: ['KOMPAS100', 'IHSG'], specialBoards: ['Day Trade', 'Trading Limit'] },
-
-  // 4. FINANCE (Keuangan & Perbankan)
-  { symbol: 'BBCA', name: 'PT Bank Central Asia Tbk', category: 'Saham IDX', logo: LOGO_BBCA, basePrice: 6350, currency: 'IDR', sector: 'Financials / Banking', idxSector: 'FINANCE', marketCap: 'Rp 782 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'BBRI', name: 'PT Bank Rakyat Indonesia (Persero) Tbk', category: 'Saham IDX', logo: LOGO_BBRI, basePrice: 3120, currency: 'IDR', sector: 'Financials / Banking', idxSector: 'FINANCE', marketCap: 'Rp 473 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'BMRI', name: 'PT Bank Mandiri (Persero) Tbk', category: 'Saham IDX', logo: LOGO_BMRI, basePrice: 4170, currency: 'IDR', sector: 'Financials / Banking', idxSector: 'FINANCE', marketCap: 'Rp 389 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'BBNI', name: 'PT Bank Negara Indonesia (Persero) Tbk', category: 'Saham IDX', logo: LOGO_BBNI, basePrice: 3630, currency: 'IDR', sector: 'Financials / Banking', idxSector: 'FINANCE', marketCap: 'Rp 135 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'BBTN', name: 'PT Bank Tabungan Negara (Persero) Tbk', category: 'Saham IDX', logo: generateFallbackBadge('BBTN'), basePrice: 1220, currency: 'IDR', sector: 'Financials / Banking', idxSector: 'FINANCE', marketCap: 'Rp 17.1 T', indices: ['LQ45', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'BDMN', name: 'PT Bank Danamon Indonesia Tbk', category: 'Saham IDX', logo: generateFallbackBadge('BDMN'), basePrice: 4150, currency: 'IDR', sector: 'Financials / Banking', idxSector: 'FINANCE', marketCap: 'Rp 40.6 T', indices: ['KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'BRIS', name: 'PT Bank Syariah Indonesia Tbk', category: 'Saham IDX', logo: generateFallbackBadge('BRIS'), basePrice: 1790, currency: 'IDR', sector: 'Financials / Islamic Banking', idxSector: 'FINANCE', marketCap: 'Rp 82.6 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-
-  // 5. HEALTH (Kesehatan & Farmasi & Rumah Sakit)
-  { symbol: 'KLBF', name: 'PT Kalbe Farma Tbk', category: 'Saham IDX', logo: LOGO_KLBF, basePrice: 800, currency: 'IDR', sector: 'Healthcare & Pharma', idxSector: 'HEALTH', marketCap: 'Rp 37.5 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'MIKA', name: 'PT Mitra Keluarga Karyasehat Tbk', category: 'Saham IDX', logo: generateFallbackBadge('MIKA'), basePrice: 1760, currency: 'IDR', sector: 'Healthcare / Hospitals', idxSector: 'HEALTH', marketCap: 'Rp 25.1 T', indices: ['LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'HEAL', name: 'PT Medikaloka Hermina Tbk', category: 'Saham IDX', logo: generateFallbackBadge('HEAL'), basePrice: 710, currency: 'IDR', sector: 'Healthcare / Hospitals', idxSector: 'HEALTH', marketCap: 'Rp 10.7 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'SIDO', name: 'PT Industri Jamu dan Farmasi Sido Muncul Tbk', category: 'Saham IDX', logo: generateFallbackBadge('SIDO'), basePrice: 346, currency: 'IDR', sector: 'Healthcare / Herbal Pharma', idxSector: 'HEALTH', marketCap: 'Rp 10.4 T', indices: ['SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'SILO', name: 'PT Siloam International Hospitals Tbk', category: 'Saham IDX', logo: generateFallbackBadge('SILO'), basePrice: 2220, currency: 'IDR', sector: 'Healthcare / Hospitals', idxSector: 'HEALTH', marketCap: 'Rp 28.9 T', indices: ['KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-
-  // 6. INDUSTRIAL (Perindustrian & Alat Berat)
-  { symbol: 'ASII', name: 'PT Astra International Tbk', category: 'Saham IDX', logo: LOGO_ASII, basePrice: 4780, currency: 'IDR', sector: 'Industrials / Conglomerates', idxSector: 'INDUSTRIAL', marketCap: 'Rp 193 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'UNTR', name: 'PT United Tractors Tbk', category: 'Saham IDX', logo: generateFallbackBadge('UNTR'), basePrice: 23275, currency: 'IDR', sector: 'Industrials / Heavy Equipment', idxSector: 'INDUSTRIAL', marketCap: 'Rp 86.8 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'HEXA', name: 'PT Hexindo Adiperkasa Tbk', category: 'Saham IDX', logo: generateFallbackBadge('HEXA'), basePrice: 4410, currency: 'IDR', sector: 'Industrials / Heavy Machinery', idxSector: 'INDUSTRIAL', marketCap: 'Rp 3.7 T', indices: ['KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'ARNA', name: 'PT Arwana Citramulia Tbk', category: 'Saham IDX', logo: generateFallbackBadge('ARNA'), basePrice: 498, currency: 'IDR', sector: 'Industrials / Building Materials', idxSector: 'INDUSTRIAL', marketCap: 'Rp 3.6 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-
-  // 7. INFRASTRUC (Infrastruktur & Telekomunikasi & Jalan Tol)
-  { symbol: 'TLKM', name: 'PT Telkom Indonesia (Persero) Tbk', category: 'Saham IDX', logo: LOGO_TLKM, basePrice: 2620, currency: 'IDR', sector: 'Infrastructure / Telco', idxSector: 'INFRASTRUC', marketCap: 'Rp 259 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'ISAT', name: 'PT Indosat Ooredoo Hutchison Tbk', category: 'Saham IDX', logo: generateFallbackBadge('ISAT'), basePrice: 2540, currency: 'IDR', sector: 'Infrastructure / Telco', idxSector: 'INFRASTRUC', marketCap: 'Rp 81.8 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'EXCL', name: 'PT XL Axiata Tbk', category: 'Saham IDX', logo: generateFallbackBadge('EXCL'), basePrice: 2800, currency: 'IDR', sector: 'Infrastructure / Telco', idxSector: 'INFRASTRUC', marketCap: 'Rp 36.7 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'JSMR', name: 'PT Jasa Marga (Persero) Tbk', category: 'Saham IDX', logo: generateFallbackBadge('JSMR'), basePrice: 2730, currency: 'IDR', sector: 'Infrastructure / Toll Roads', idxSector: 'INFRASTRUC', marketCap: 'Rp 19.8 T', indices: ['LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'TOWR', name: 'PT Sarana Menara Nusantara Tbk', category: 'Saham IDX', logo: generateFallbackBadge('TOWR'), basePrice: 390, currency: 'IDR', sector: 'Infrastructure / Towers', idxSector: 'INFRASTRUC', marketCap: 'Rp 19.9 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-
-  // 8. NON-CYCLICAL (Konsumen Non-Siklikal & FMCG)
-  { symbol: 'ICBP', name: 'PT Indofood CBP Sukses Makmur Tbk', category: 'Saham IDX', logo: LOGO_ICBP, basePrice: 7600, currency: 'IDR', sector: 'Consumer Non-Cyclicals', idxSector: 'NON-CYCLICAL', marketCap: 'Rp 88.6 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'INDF', name: 'PT Indofood Sukses Makmur Tbk', category: 'Saham IDX', logo: generateFallbackBadge('INDF'), basePrice: 7425, currency: 'IDR', sector: 'Consumer Non-Cyclicals', idxSector: 'NON-CYCLICAL', marketCap: 'Rp 65.2 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'UNVR', name: 'PT Unilever Indonesia Tbk', category: 'Saham IDX', logo: LOGO_UNVR, basePrice: 1775, currency: 'IDR', sector: 'Consumer Non-Cyclicals', idxSector: 'NON-CYCLICAL', marketCap: 'Rp 67.7 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'MYOR', name: 'PT Mayora Indah Tbk', category: 'Saham IDX', logo: generateFallbackBadge('MYOR'), basePrice: 1675, currency: 'IDR', sector: 'Consumer Non-Cyclicals', idxSector: 'NON-CYCLICAL', marketCap: 'Rp 37.5 T', indices: ['LQ45', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'CPIN', name: 'PT Charoen Pokphand Indonesia Tbk', category: 'Saham IDX', logo: generateFallbackBadge('CPIN'), basePrice: 3070, currency: 'IDR', sector: 'Consumer Non-Cyclicals / Poultry', idxSector: 'NON-CYCLICAL', marketCap: 'Rp 50.3 T', indices: ['IDX30', 'LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-
-  // 9. PROPERTY (Properti & Real Estat)
-  { symbol: 'BSDE', name: 'PT Bumi Serpong Damai Tbk', category: 'Saham IDX', logo: generateFallbackBadge('BSDE'), basePrice: 595, currency: 'IDR', sector: 'Property & Real Estate', idxSector: 'PROPERTY', marketCap: 'Rp 12.6 T', indices: ['LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'CTRA', name: 'PT Ciputra Development Tbk', category: 'Saham IDX', logo: generateFallbackBadge('CTRA'), basePrice: 610, currency: 'IDR', sector: 'Property & Real Estate', idxSector: 'PROPERTY', marketCap: 'Rp 11.3 T', indices: ['LQ45', 'SRI-KEHATI', 'JII', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'PWON', name: 'PT Pakuwon Jati Tbk', category: 'Saham IDX', logo: generateFallbackBadge('PWON'), basePrice: 254, currency: 'IDR', sector: 'Property & Real Estate', idxSector: 'PROPERTY', marketCap: 'Rp 12.2 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'SMRA', name: 'PT Summarecon Agung Tbk', category: 'Saham IDX', logo: generateFallbackBadge('SMRA'), basePrice: 330, currency: 'IDR', sector: 'Property & Real Estate', idxSector: 'PROPERTY', marketCap: 'Rp 5.4 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-
-  // 10. TRANSPORT (Transportasi & Logistik)
-  { symbol: 'GIAA', name: 'PT Garuda Indonesia (Persero) Tbk', category: 'Saham IDX', logo: generateFallbackBadge('GIAA'), basePrice: 76, currency: 'IDR', sector: 'Transportation / Aviation', idxSector: 'TRANSPORT', marketCap: 'Rp 6.9 T', indices: ['IHSG'], specialBoards: ['FCA', 'Notasi Khusus'] },
-  { symbol: 'ASSA', name: 'PT Adi Sarana Armada Tbk', category: 'Saham IDX', logo: generateFallbackBadge('ASSA'), basePrice: 630, currency: 'IDR', sector: 'Transportation / Logistics', idxSector: 'TRANSPORT', marketCap: 'Rp 2.3 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'BIRD', name: 'PT Blue Bird Tbk', category: 'Saham IDX', logo: generateFallbackBadge('BIRD'), basePrice: 1630, currency: 'IDR', sector: 'Transportation / Taxi', idxSector: 'TRANSPORT', marketCap: 'Rp 4.1 T', indices: ['KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'TMAS', name: 'PT Temas Tbk', category: 'Saham IDX', logo: generateFallbackBadge('TMAS'), basePrice: 127, currency: 'IDR', sector: 'Transportation / Shipping', idxSector: 'TRANSPORT', marketCap: 'Rp 7.2 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'SMDR', name: 'PT Samudera Indonesia Tbk', category: 'Saham IDX', logo: generateFallbackBadge('SMDR'), basePrice: 302, currency: 'IDR', sector: 'Transportation / Shipping', idxSector: 'TRANSPORT', marketCap: 'Rp 4.9 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-
-  // 11. TECHNOLOGY (Teknologi & Ekosistem Digital)
-  { symbol: 'GOTO', name: 'PT GoTo Gojek Tokopedia Tbk', category: 'Saham IDX', logo: LOGO_GOTO, basePrice: 50, currency: 'IDR', sector: 'Technology & Digital Ecosystem', idxSector: 'TECHNOLOGY', marketCap: 'Rp 60.1 T', indices: ['IDX30', 'LQ45', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade', 'Trading Limit'] },
-  { symbol: 'BUKA', name: 'PT Bukalapak.com Tbk', category: 'Saham IDX', logo: generateFallbackBadge('BUKA'), basePrice: 115, currency: 'IDR', sector: 'Technology / E-Commerce', idxSector: 'TECHNOLOGY', marketCap: 'Rp 11.8 T', indices: ['LQ45', 'ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'EMTK', name: 'PT Elang Mahkota Teknologi Tbk', category: 'Saham IDX', logo: generateFallbackBadge('EMTK'), basePrice: 505, currency: 'IDR', sector: 'Technology / Media & Digital', idxSector: 'TECHNOLOGY', marketCap: 'Rp 30.9 T', indices: ['ISSI', 'KOMPAS100', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'WIRG', name: 'PT WIR ASIA Tbk', category: 'Saham IDX', logo: generateFallbackBadge('WIRG'), basePrice: 64, currency: 'IDR', sector: 'Technology / Augmented Reality', idxSector: 'TECHNOLOGY', marketCap: 'Rp 0.8 T', indices: ['ISSI', 'IHSG'], specialBoards: ['Day Trade', 'UMA'] },
-  { symbol: 'DMMX', name: 'PT Digital Mediatama Maxima Tbk', category: 'Saham IDX', logo: generateFallbackBadge('DMMX'), basePrice: 185, currency: 'IDR', sector: 'Technology / Cloud & Ads', idxSector: 'TECHNOLOGY', marketCap: 'Rp 1.4 T', indices: ['ISSI', 'IHSG'], specialBoards: ['Day Trade'] },
-  { symbol: 'LABA', name: 'Green Power Group Tbk', category: 'Saham IDX', logo: LOGO_LABA, basePrice: 93, currency: 'IDR', sector: 'Renewable Tech', idxSector: 'TECHNOLOGY', marketCap: 'Rp 0.7 T', indices: ['IHSG'], specialBoards: ['Suspended', 'UMA'] },
+  ...IDX_STOCKS_DATA,
 
   // ==========================================
   // CRYPTO TOKENS
@@ -768,6 +802,16 @@ const LOGO_MAP: Record<string, string> = {
   'TPIA': LOGO_TPIA,
   'SMGR': LOGO_SMGR,
   'LABA': LOGO_LABA,
+  'JAYA': LOGO_JAYA,
+  'ROTI': LOGO_ROTI,
+  'ENZO': LOGO_ENZO,
+  'JARR': LOGO_JARR,
+  'PTRO': LOGO_PTRO,
+  'BUMI': LOGO_BUMI,
+  'CUAN': LOGO_CUAN,
+  'DSSA': LOGO_DSSA,
+  'SRSN': LOGO_SRSN,
+  'SINI': LOGO_SINI,
 
   // CRYPTO
   'BTC': LOGO_BTC, 'BTCUSDT': LOGO_BTC,
@@ -827,6 +871,10 @@ const BRAND_COLORS: Record<string, string> = {
   'UNVR': '#1F36C7',
   'KLBF': '#009639',
   'LABA': '#059669',
+  'JAYA': '#D97706',
+  'ROTI': '#00529C',
+  'ENZO': '#00A3E0',
+  'CBRE': '#0D47A1',
 
   'BTC': '#F7931A',
   'ETH': '#627EEA',
@@ -895,18 +943,21 @@ export function getAssetLogo(symbol: string): string {
   const clean = symbol.toUpperCase().trim();
   const withoutUSDT = clean.replace('USDT', '');
   
-  // Use SVG for US Stocks, Commodities, and Forex which might not be on Stockbit
-  const usStocksAndCommodities = [
-    'NVDA', 'AAPL', 'TSLA', 'MSFT', 'AMZN', 'GOOGL', 'GOOG', 'META', 
-    'NFLX', 'AMD', 'INTC', 'COIN', 'GOLD', 'XAU', 'XAUUSD', 'SILVER', 
-    'XAG', 'XAGUSD', 'SPX', 'NDX', 'EURUSD'
-  ];
-  if (usStocksAndCommodities.includes(clean) && LOGO_MAP[clean]) {
-      return LOGO_MAP[clean];
+  // Official IDX Company Logo CDN (prioritize official logo for Indonesian stocks)
+  if (isIDXStock(clean) || isIDXStock(withoutUSDT)) {
+    return getIDXLogoUrl(withoutUSDT);
   }
 
-  // Use official Stockbit CDN for IDX stocks and Crypto
-  return `https://assets.stockbit.com/logos/companies/${withoutUSDT}.png`;
+  // Custom vector SVG logos (guaranteed crisp rendering for Crypto, US Stocks & Commodities)
+  if (LOGO_MAP[clean]) {
+    return LOGO_MAP[clean];
+  }
+  if (LOGO_MAP[withoutUSDT]) {
+    return LOGO_MAP[withoutUSDT];
+  }
+
+  // Use official Stockbit CDN as default for IDX stocks and other companies
+  return getIDXLogoUrl(withoutUSDT);
 }
 
 export function getAssetBrandColor(symbol: string): string {
@@ -921,36 +972,18 @@ export function getAssetName(symbol: string): string {
   const clean = symbol.toUpperCase().trim();
   const withoutUSDT = clean.replace('USDT', '');
 
-  if (clean === 'DEWA') return 'PT Darma Henwa Tbk';
-
   const found = ALL_GLOBAL_ASSETS.find(
     a => a.symbol.toUpperCase() === clean || 
          a.symbol.toUpperCase().replace('USDT', '') === withoutUSDT
   );
   if (found) return found.name;
-  if (clean === 'BBCA') return 'PT Bank Central Asia Tbk';
-  if (clean === 'BBRI') return 'PT Bank Rakyat Indonesia (Persero) Tbk';
-  if (clean === 'BMRI') return 'PT Bank Mandiri (Persero) Tbk';
-  if (clean === 'BBNI') return 'PT Bank Negara Indonesia (Persero) Tbk';
-  if (clean === 'TLKM') return 'PT Telkom Indonesia (Persero) Tbk';
-  if (clean === 'ASII') return 'PT Astra International Tbk';
-  if (clean === 'BREN') return 'PT Barito Renewables Energy Tbk';
-  if (clean === 'AMMN') return 'PT Amman Mineral Internasional Tbk';
-  if (clean === 'GOTO') return 'PT GoTo Gojek Tokopedia Tbk';
-  if (clean === 'ANTM') return 'PT Aneka Tambang Tbk';
-  if (clean === 'TAPGHDCH6A') return 'Call Waran TAPG HD';
   return `PT ${withoutUSDT} Emiten Tbk`;
 }
 
 export function isIDXStock(symbol: string): boolean {
+  if (!symbol) return false;
   const clean = symbol.toUpperCase().replace('USDT', '').trim();
-  if (clean === 'DEWA') return true;
   const found = ALL_GLOBAL_ASSETS.find(a => a.symbol.toUpperCase() === clean);
   if (found && found.category === 'Saham IDX') return true;
-  const idxList = [
-    'BBCA', 'BBRI', 'BMRI', 'BBNI', 'TLKM', 'ASII', 'GOTO', 
-    'BREN', 'AMMN', 'ANTM', 'ICBP', 'ADRO', 'PTBA', 'UNVR', 
-    'KLBF', 'CPIN', 'SMGR', 'PGAS', 'INCO', 'LABA'
-  ];
-  return idxList.includes(clean);
+  return IDX_STOCKS_DATA.some(s => s.symbol.toUpperCase() === clean);
 }
