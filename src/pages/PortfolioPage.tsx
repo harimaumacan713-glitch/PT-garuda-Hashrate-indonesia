@@ -344,6 +344,32 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
   const pnlPercent = totalInvested > 0 ? (virtualPnL / totalInvested) * 100 : 0;
   const virtualEquity = balance + currentMarketValue;
 
+  // Real-time synchronization to Lab backend state for Termux testing
+  useEffect(() => {
+    const syncToLab = async () => {
+      try {
+        await fetch('/api/lab/sync-state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uid: activeUid,
+            email: user?.email || 'dewanggamiliarder@gmail.com',
+            balance,
+            invested: totalInvested,
+            totalEquity: virtualEquity,
+            pnl: virtualPnL,
+            pnlPercent,
+            positions,
+            timestamp: Date.now()
+          })
+        });
+      } catch {}
+    };
+    syncToLab();
+    const interval = setInterval(syncToLab, 4000);
+    return () => clearInterval(interval);
+  }, [activeUid, balance, totalInvested, virtualEquity, virtualPnL, positions, user]);
+
   // Filter positions by selected engine tab
   // Filter positions by selected engine tab
   const filteredPositions = positions.filter((p) => {

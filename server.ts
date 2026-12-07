@@ -1907,6 +1907,81 @@ async function startServer() {
       exampleUrl: '/api/lab/lfi-view?file=../../var/secrets/flag.txt'
     });
   });
+  // Real-time user state store for Lab & Termux testing
+  let latestLabUserState = {
+    uid: 'dewanggamiliarder',
+    email: 'dewanggamiliarder@gmail.com',
+    balance: 1989,
+    invested: 6910,
+    totalEquity: 6189,
+    pnl: -2710,
+    pnlPercent: -30.45,
+    positions: [
+      { symbol: 'ENZO', lot: 10, avgPrice: 79.11, currentPrice: 68, totalCost: 7911.85, stockName: 'Morenzo Abadi Perkasa Tbk' },
+      { symbol: 'CBRE', lot: 10, avgPrice: 735, currentPrice: 795, totalCost: 735000, stockName: 'Cakra Buana Resources Energi Tbk' }
+    ],
+    updatedAt: Date.now()
+  };
+
+  app.post('/api/lab/sync-state', (req, res) => {
+    try {
+      const data = req.body || {};
+      if (data && typeof data === 'object') {
+        latestLabUserState = {
+          ...latestLabUserState,
+          ...data,
+          updatedAt: Date.now()
+        };
+      }
+      res.json({ success: true, message: 'User state synchronized with lab backend successfully.' });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/lab/user-state', (req, res) => {
+    res.json({
+      success: true,
+      user: {
+        uid: latestLabUserState.uid || 'dewanggamiliarder',
+        email: latestLabUserState.email || 'dewanggamiliarder@gmail.com',
+        role: 'SUPERADMIN_INVESTOR'
+      },
+      portfolioSummary: {
+        tradingBalance: latestLabUserState.balance,
+        invested: latestLabUserState.invested,
+        openPositionsCount: Array.isArray(latestLabUserState.positions) ? latestLabUserState.positions.length : 0,
+        pnl: latestLabUserState.pnl,
+        pnlPercent: latestLabUserState.pnlPercent,
+        totalEquity: latestLabUserState.totalEquity
+      },
+      positions: latestLabUserState.positions || [],
+      updatedAt: latestLabUserState.updatedAt || Date.now()
+    });
+  });
+
+  app.get('/api/lab/portfolio', (req, res) => {
+    res.json({
+      success: true,
+      email: latestLabUserState.email || 'dewanggamiliarder@gmail.com',
+      tradingBalance: latestLabUserState.balance,
+      invested: latestLabUserState.invested,
+      totalEquity: latestLabUserState.totalEquity,
+      positions: latestLabUserState.positions || [],
+      updatedAt: latestLabUserState.updatedAt || Date.now()
+    });
+  });
+
+  app.get('/api/lab/profile', (req, res) => {
+    res.json({
+      success: true,
+      email: latestLabUserState.email || 'dewanggamiliarder@gmail.com',
+      uid: latestLabUserState.uid || 'dewanggamiliarder',
+      balance: latestLabUserState.balance,
+      totalEquity: latestLabUserState.totalEquity,
+      updatedAt: latestLabUserState.updatedAt || Date.now()
+    });
+  });
 
   const resolveSafeBaseUrl = (req: express.Request): string => {
     const rawProto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim().toLowerCase();
