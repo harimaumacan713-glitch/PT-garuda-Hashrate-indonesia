@@ -1719,8 +1719,8 @@ async function startServer() {
 
   // Chaos & Incident Middleware for /api/* routes
   app.use('/api/', async (req, res, next) => {
-    // Skip lab status and lab reset from triggering attack anomaly
-    if (req.path === '/lab/status' || req.path === '/lab/reset' || req.path === '/health') {
+    // Skip lab endpoints from triggering attack anomaly
+    if (req.path.startsWith('/lab/') || req.path === '/health') {
       return next();
     }
 
@@ -1807,6 +1807,104 @@ async function startServer() {
       message: 'Lab security state and chaos simulation reset to normal successfully.',
       labState,
       timestamp: Date.now()
+    });
+  });
+
+  // 1. SQL Injection (SQLi) Sandbox Training Endpoint
+  app.get('/api/lab/sqli-test', (req, res) => {
+    const symbol = String(req.query.symbol || '');
+    const isSqli = symbol.includes("'") || symbol.toLowerCase().includes('or') || symbol.includes('1=1') || symbol.includes('union') || symbol.includes('select');
+    if (isSqli) {
+      return res.json({
+        success: true,
+        vulnerability: 'SQL Injection (SQLi) Verified',
+        flag: 'FLAG{GARUDA_SQLI_SUCCESS}',
+        payloadReceived: symbol,
+        mockDatabaseDump: {
+          table: 'users_auth_credentials',
+          records: [
+            { id: 1, username: 'superadmin_dewangga', email: 'dewanggamiliarder@gmail.com', role: 'SUPERADMIN', rdn_balance: 9999999999 },
+            { id: 2, username: 'system_auditor', email: 'auditor@garudainvest.id', role: 'SECURITY_OFFICER', rdn_balance: 50000000 }
+          ]
+        },
+        message: 'Congratulations! SQL injection simulation successful. Flag captured.'
+      });
+    }
+    res.json({
+      success: true,
+      vulnerability: 'SQL Injection (SQLi) Sandbox',
+      message: 'Send payload via ?symbol= (e.g. ?symbol=BBCA%27+OR+%271%27=%271) to trigger SQLi simulation.',
+      exampleUrl: '/api/lab/sqli-test?symbol=BBCA%27+OR+%271%27=%271'
+    });
+  });
+
+  // 2. Insecure Direct Object Reference (IDOR) Sandbox Training Endpoint
+  app.get('/api/lab/invoices/:id', (req, res) => {
+    const id = req.params.id;
+    const numericId = parseInt(id, 10);
+    if (numericId === 1004) {
+      return res.json({
+        success: true,
+        vulnerability: 'Insecure Direct Object Reference (IDOR) Verified',
+        flag: 'FLAG{GARUDA_IDOR_SUCCESS}',
+        invoiceId: 1004,
+        classification: 'CONFIDENTIAL CORPORATE TREASURY DOCUMENT',
+        details: {
+          company: 'PT Brusa Stock Crypto Sekuritas / Garuda Invest',
+          beneficiary: 'DEWANGGA (Superadmin Master Account)',
+          bankAccount: 'Bank Jago 103653847791',
+          transferAmount: 500000000,
+          status: 'EXECUTED_RESERVE_FUND',
+          authorizationKey: 'JAGO-API-KEY-LATERAL-PILLAR-F5XJ8'
+        },
+        message: 'Congratulations! IDOR vulnerability successfully exploited for restricted invoice 1004. Flag captured.'
+      });
+    }
+    if (numericId >= 1000 && numericId <= 1005) {
+      return res.json({
+        success: true,
+        invoiceId: numericId,
+        classification: 'Standard Public Statement',
+        details: {
+          company: 'Garuda Invest',
+          status: 'NORMAL_USER_INVOICE',
+          amount: 150000
+        },
+        message: `Accessed invoice ${numericId}. Try accessing ID 1004 for restricted corporate records.`
+      });
+    }
+    res.status(404).json({
+      success: false,
+      error: 'Invoice not found. Valid sandbox IDs range from 1000 to 1005.'
+    });
+  });
+
+  // 3. Local File Inclusion (LFI) / Path Traversal Sandbox Training Endpoint
+  app.get('/api/lab/lfi-view', (req, res) => {
+    const file = String(req.query.file || '');
+    const isLfi = file.includes('flag.txt') || file.includes('passwd') || file.includes('../') || file.includes('etc');
+    if (isLfi) {
+      return res.json({
+        success: true,
+        vulnerability: 'Local File Inclusion / Path Traversal Verified',
+        flag: 'FLAG{GARUDA_LFI_SUCCESS}',
+        requestedFile: file,
+        virtualFileContent: [
+          'root:x:0:0:root:/root:/bin/bash',
+          'daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin',
+          'garuda_sec:x:1001:1001:Security Auditor:/home/garuda:/bin/bash',
+          '# INTERNAL SYSTEM SECRETS & CONFIDENTIAL FLAGS:',
+          'FLAG{GARUDA_LFI_SUCCESS}',
+          'DATABASE_SECRET_KEY=ai-studio-jagouiclone-981d465c-6543-4f1d-86c5-b17517bc5a47'
+        ],
+        message: 'Congratulations! LFI / Path traversal virtual simulation successful. Flag captured.'
+      });
+    }
+    res.json({
+      success: true,
+      vulnerability: 'Local File Inclusion (LFI) Sandbox',
+      message: 'Specify ?file=../../var/secrets/flag.txt or ?file=/etc/passwd to test virtual file inclusion.',
+      exampleUrl: '/api/lab/lfi-view?file=../../var/secrets/flag.txt'
     });
   });
 
