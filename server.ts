@@ -1961,6 +1961,7 @@ async function startServer() {
   });
 
   app.get('/api/lab/portfolio', (req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.json({
       success: true,
       email: latestLabUserState.email || 'dewanggamiliarder@gmail.com',
@@ -1968,6 +1969,23 @@ async function startServer() {
       invested: latestLabUserState.invested,
       totalEquity: latestLabUserState.totalEquity,
       positions: latestLabUserState.positions || [],
+      updatedAt: latestLabUserState.updatedAt || Date.now()
+    });
+  });
+
+  app.get('/api/lab/user-portfolio', (req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.json({
+      success: true,
+      accountStatus: 'ACTIVE_REAL_TIME',
+      userEmail: latestLabUserState.email || 'dewanggamiliarder@gmail.com',
+      userId: latestLabUserState.uid || 'dewanggamiliarder',
+      totalEquity: latestLabUserState.totalEquity,
+      tradingBalance: latestLabUserState.balance,
+      invested: latestLabUserState.invested,
+      pnl: latestLabUserState.pnl,
+      pnlPercent: latestLabUserState.pnlPercent,
+      activePositions: latestLabUserState.positions || [],
       updatedAt: latestLabUserState.updatedAt || Date.now()
     });
   });
