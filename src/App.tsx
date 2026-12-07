@@ -38,7 +38,7 @@ function AppContent() {
   // Background listener for incoming QR deposits
   useDepositListener(user ? user.uid : null);
 
-  // Poll lab status for security incident and rate limit triggers
+  // Poll lab status for security incident and rate limit triggers every 2 seconds
   React.useEffect(() => {
     const checkLabStatus = async () => {
       try {
@@ -48,14 +48,14 @@ function AppContent() {
           if (data && data.success) {
             setIncidentData({
               isIncidentActive: !!data.isIncidentActive || data.status === 'DEGRADED',
-              incidentMessage: data.incidentMessage || 'SYSTEM ANOMALY: Rate Limit Exceeded'
+              incidentMessage: data.incidentMessage || '⚠️ SECURITY ALERT: Server Under Attack / Rate Limit Active'
             });
           }
         }
       } catch {}
     };
     checkLabStatus();
-    const interval = setInterval(checkLabStatus, 3000);
+    const interval = setInterval(checkLabStatus, 2000);
     return () => clearInterval(interval);
   }, []);
 
@@ -98,12 +98,12 @@ function AppContent() {
 
   return (
     <div className={`flex h-[100dvh] w-full flex-col overflow-hidden ${isDarkMode ? "bg-[#121212] text-white" : "bg-white text-gray-900"}`}>
-        {/* Transparent Incident Warning Banner */}
+        {/* Bright Red Security Alert Banner */}
         {incidentData.isIncidentActive && (
-          <div className="bg-red-600 text-white text-xs font-bold px-4 py-2 flex items-center justify-between z-50 shrink-0 shadow-md">
+          <div className="bg-red-600 text-white text-xs font-bold px-4 py-2.5 flex items-center justify-between z-50 shrink-0 shadow-lg animate-pulse">
             <div className="flex items-center gap-2 truncate">
-              <span className="w-2 h-2 rounded-full bg-white animate-ping shrink-0" />
-              <span className="truncate">{incidentData.incidentMessage}</span>
+              <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping shrink-0" />
+              <span className="truncate">{incidentData.incidentMessage || '⚠️ SECURITY ALERT: Server Under Attack / Rate Limit Active'}</span>
             </div>
             <button
               onClick={async () => {
@@ -112,9 +112,9 @@ function AppContent() {
                   setIncidentData({ isIncidentActive: false, incidentMessage: '' });
                 } catch {}
               }}
-              className="bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 rounded text-[10px] font-extrabold uppercase shrink-0 cursor-pointer"
+              className="bg-white text-red-600 hover:bg-gray-100 px-3 py-1 rounded text-[10px] font-black uppercase shrink-0 cursor-pointer shadow-sm active:scale-95 transition-all"
             >
-              Reset Lab
+              Reset Lab State
             </button>
           </div>
         )}
