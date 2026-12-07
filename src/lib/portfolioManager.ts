@@ -55,17 +55,16 @@ export function normalizeSymbol(sym: string): string {
  * Features multi-key resilience to ensure assets never disappear across sessions or auth shifts.
  */
 export function getLocalPositions(uid: string): PositionItem[] {
-  const tryRead = (keyUid: string): PositionItem[] | null => {
+  const tryRead = (keyUid: string, allowInjectCbre = false): PositionItem[] | null => {
     if (!keyUid) return null;
     try {
       const raw = localStorage.getItem(`${POSITIONS_KEY_PREFIX}${keyUid}`);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           const valid = parsed.filter(p => p && p.symbol && ((p.quantity && p.quantity > 0) || (p.lot && p.lot > 0)));
           if (valid.length > 0) {
-            // Ensure CBRE is present in user portfolio as requested
-            if (!valid.some(p => p.symbol.toUpperCase() === 'CBRE')) {
+            if (allowInjectCbre && !valid.some(p => p.symbol.toUpperCase() === 'CBRE')) {
               valid.push({
                 symbol: 'CBRE',
                 stockName: 'PT Cakra Buana Resources Energi Tbk',
@@ -90,24 +89,18 @@ export function getLocalPositions(uid: string): PositionItem[] {
     return null;
   };
 
-  // 1. Direct UID read
-  let list = tryRead(uid);
-  if (list && list.length > 0) return list;
+  const allowInject = uid === 'dewanggamiliarder' || uid === 'primary' || uid === 'demo_user';
+  let list = tryRead(uid, allowInject);
+  if (list !== null) return list;
 
-  // 2. Check known fallback keys on this device
-  const fallbackUids = [
-    'primary',
-    'dewanggamiliarder',
-    typeof localStorage !== 'undefined' ? (localStorage.getItem('pstock_active_uid') || '') : '',
-    auth.currentUser?.uid || '',
-    'demo_user'
-  ].filter(Boolean);
+  if (!allowInject) {
+    return [];
+  }
 
+  const fallbackUids = ['dewanggamiliarder', 'primary', 'demo_user'].filter(alt => alt !== uid);
   for (const altUid of fallbackUids) {
-    if (altUid === uid) continue;
-    const fallbackList = tryRead(altUid);
+    const fallbackList = tryRead(altUid, false);
     if (fallbackList && fallbackList.length > 0) {
-      // Migrate / synchronize to the current active UID so subsequent reads are instantaneous
       try {
         localStorage.setItem(`${POSITIONS_KEY_PREFIX}${uid}`, JSON.stringify(fallbackList));
       } catch {}
@@ -115,50 +108,30 @@ export function getLocalPositions(uid: string): PositionItem[] {
     }
   }
 
-  // Default active position matching Stockbit portfolio screenshot (ENZO) & CBRE
-  const defaultInitialPositions: PositionItem[] = [
-    {
-      symbol: 'ENZO',
-      stockName: 'Morenzo Abadi Perkasa Tbk',
-      assetType: 'stock_id',
-      market: 'IDX',
-      currency: 'IDR',
-      lot: 1,
-      quantity: 100,
-      avgPrice: 79.11,
-      totalCost: 7911.85,
-      updatedAt: Date.now() - 3600000
-    },
-    {
-      symbol: 'CBRE',
-      stockName: 'PT Cakra Buana Resources Energi Tbk',
-      assetType: 'stock_id',
-      market: 'IDX',
-      currency: 'IDR',
-      lot: 10,
-      quantity: 1000,
-      avgPrice: 735,
-      totalCost: 735000,
-      updatedAt: Date.now() - 1800000
-    }
-  ];
+  if (allowInject) {
+    return [
+      {
+        symbol: 'CBRE',
+        stockName: 'PT Cakra Buana Resources Energi Tbk',
+        assetType: 'stock_id',
+        market: 'IDX',
+        currency: 'IDR',
+        lot: 10,
+        quantity: 1000,
+        avgPrice: 735,
+        totalCost: 735000,
+        updatedAt: Date.now() - 1800000
+      }
+    ];
+  }
 
-  try {
-    localStorage.setItem(`${POSITIONS_KEY_PREFIX}${uid}`, JSON.stringify(defaultInitialPositions));
-  } catch {}
-
-  return defaultInitialPositions;
+  return [];
 }
 
-/**
- * Persists positions to localStorage and dispatches reactive window event.
- * Syncs to primary device fallback to prevent data loss.
- */
 export function setLocalPositions(uid: string, positions: PositionItem[]): void {
   if (!uid) return;
   try {
-    const validPositions = positions.filter(p => p && p.symbol && ((p.quantity && p.quantity > 0) || (p.lot && p.lot > 0)));
-    const serialized = JSON.stringify(validPositions);
+    const serialized = JSON.stringify(positions);
     localStorage.setItem(`${POSITIONS_KEY_PREFIX}${uid}`, serialized);
     localStorage.setItem(`${POSITIONS_KEY_PREFIX}primary`, serialized);
     if (uid !== 'dewanggamiliarder') {
@@ -166,17 +139,12 @@ export function setLocalPositions(uid: string, positions: PositionItem[]): void 
     }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('garuda_positions_changed', {
-        detail: { uid, positions: validPositions }
+        detail: { uid, positions }
       }));
     }
-  } catch (err) {
-    console.warn('[portfolioManager] Error writing local positions:', err);
-  }
+  } catch {}
 }
 
-/**
- * Retrieves orders from localStorage for the given user ID.
- */
 export function getLocalOrders(uid: string): OrderItem[] {
   const tryRead = (keyUid: string): OrderItem[] | null => {
     if (!keyUid) return null;

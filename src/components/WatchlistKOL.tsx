@@ -160,70 +160,74 @@ export function WatchlistKOL({ onSelectKOL, className }: WatchlistKOLProps) {
         </div>
       ) : (
         <div className="flex items-center gap-3.5 overflow-x-auto no-scrollbar pb-1 pt-0.5">
-          {kolList.map((kol) => (
-            <div 
-              key={kol.id}
-              onClick={() => {
-                if (onSelectKOL) onSelectKOL(kol);
-                setSelectedKOL(kol);
-              }}
-              className="shrink-0 w-[165px] sm:w-[190px] bg-gray-50/70 hover:bg-gray-50 border border-gray-200/80 rounded-2xl p-3.5 flex flex-col items-center text-center relative group transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-            >
-              {/* Rank Badge */}
-              <div className="absolute top-3 right-3 bg-emerald-100 text-emerald-800 font-extrabold text-[11px] px-2 py-0.5 rounded-full border border-emerald-200">
-                #{kol.rank}
-              </div>
-
-              {/* Avatar with Green Ring */}
-              <div className="relative mb-3">
-                <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full p-0.5 bg-gradient-to-tr from-emerald-500 to-emerald-300 shadow-sm">
-                  <img src={kol.avatar} alt={kol.name} className="w-full h-full object-cover rounded-full bg-white" />
+          {kolList.map((kol) => {
+            const currentAvatar = localStorage.getItem(`scs_kol_avatar_${kol.id}`) || kol.avatar;
+            const currentName = localStorage.getItem(`scs_kol_name_${kol.id}`) || kol.name;
+            return (
+              <div 
+                key={kol.id}
+                onClick={() => {
+                  if (onSelectKOL) onSelectKOL(kol);
+                  setSelectedKOL(kol);
+                }}
+                className="shrink-0 w-[165px] sm:w-[190px] bg-gray-50/70 hover:bg-gray-50 border border-gray-200/80 rounded-2xl p-3.5 flex flex-col items-center text-center relative group transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+              >
+                {/* Rank Badge */}
+                <div className="absolute top-3 right-3 bg-emerald-100 text-emerald-800 font-extrabold text-[11px] px-2 py-0.5 rounded-full border border-emerald-200">
+                  #{kol.rank}
                 </div>
-              </div>
 
-              {/* Name */}
-              <h3 className="text-sm font-black text-gray-900 tracking-tight mb-2">
-                {kol.name}
-              </h3>
+                {/* Avatar with Green Ring */}
+                <div className="relative mb-3">
+                  <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full p-0.5 bg-gradient-to-tr from-emerald-500 to-emerald-300 shadow-sm">
+                    <img src={currentAvatar} alt={currentName} className="w-full h-full object-cover rounded-full bg-white" />
+                  </div>
+                </div>
 
-              {/* Asset Pills */}
-              <div className="flex items-center justify-center gap-1 mb-3">
-                {kol.assets.map((asset, idx) => (
-                  <span 
-                    key={idx} 
-                    className={cn("text-[10px] font-extrabold px-2 py-0.5 rounded-full shadow-2xs", asset.bg)}
+                {/* Name */}
+                <h3 className="text-sm font-black text-gray-900 tracking-tight mb-2">
+                  {currentName}
+                </h3>
+
+                {/* Asset Pills */}
+                <div className="flex items-center justify-center gap-1 mb-3">
+                  {kol.assets.map((asset, idx) => (
+                    <span 
+                      key={idx} 
+                      className={cn("text-[10px] font-extrabold px-2 py-0.5 rounded-full shadow-2xs", asset.bg)}
+                    >
+                      {asset.symbol}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Visitor Stats */}
+                <div className="flex items-center gap-1.5 text-gray-500 text-[11px] font-medium mt-auto pt-1 border-t border-gray-200/60 w-full justify-center">
+                  <svg className="w-3.5 h-3.5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                  </svg>
+                  <span>{kol.visitors}</span>
+                </div>
+
+                {/* Owner quick delete/edit button overlay on hover */}
+                {isOwner && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteKOL(kol.id);
+                    }}
+                    className="absolute top-3 left-3 p-1.5 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                    title="Hapus KOL"
                   >
-                    {asset.symbol}
-                  </span>
-                ))}
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-
-              {/* Visitor Stats */}
-              <div className="flex items-center gap-1.5 text-gray-500 text-[11px] font-medium mt-auto pt-1 border-t border-gray-200/60 w-full justify-center">
-                <svg className="w-3.5 h-3.5 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                  <circle cx="9" cy="7" r="4"></circle>
-                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-                <span>{kol.visitors}</span>
-              </div>
-
-              {/* Owner quick delete/edit button overlay on hover */}
-              {isOwner && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeleteKOL(kol.id);
-                  }}
-                  className="absolute top-3 left-3 p-1.5 bg-red-100 hover:bg-red-200 text-red-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                  title="Hapus KOL"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

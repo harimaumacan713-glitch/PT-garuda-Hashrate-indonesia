@@ -197,10 +197,18 @@ const INDICES_CONFIG = [
   { id: 'IHSG', name: 'IHSG' },
 ];
 
+import { useTheme } from '../contexts/ThemeContext';
+
 export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const [activeTab, setActiveTab] = useState<'MARKET' | 'GLOBAL' | 'BONDS' | 'REKSADANA'>('MARKET');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
+  
+  const [showAllTrending, setShowAllTrending] = useState(false);
+  const [showAllMovers, setShowAllMovers] = useState(false);
+  const [activeMoversTab, setActiveMoversTab] = useState<'Top Gainer' | 'Top Loser' | 'Top Value' | 'Top Volume' | 'Top Frequency'>('Top Gainer');
+
+  const { isDarkMode, toggleDarkMode } = useTheme();
   
   // Selected filtered view state (when tapping a sector, index, or special board)
   const [selectedSector, setSelectedSector] = useState<IDXSector | null>(null);
@@ -356,9 +364,9 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const isFilterDrilldownActive = !!(selectedSector || selectedIndex || selectedBoard);
 
   return (
-    <div className="flex h-full flex-col bg-white select-none relative overflow-hidden">
-      {/* TOP BAR: USER AVATAR + SEARCH INPUT (EXACT STOCKBIT HEADER) */}
-      <header className="flex h-14 items-center gap-3 px-4 bg-white sticky top-0 z-20 border-b border-gray-100">
+    <div className={cn("flex h-full flex-col select-none relative overflow-hidden transition-colors", isDarkMode ? "bg-[#121212] text-[#E0E0E0]" : "bg-white text-gray-900")}>
+      {/* TOP BAR: USER AVATAR + SEARCH INPUT + DARK MODE TOGGLE */}
+      <header className={cn("flex h-14 items-center gap-3 px-4 sticky top-0 z-25 border-b transition-colors", isDarkMode ? "bg-[#1E1E1E] border-gray-800 text-white" : "bg-white border-gray-100 text-gray-900")}>
         {/* Left: User Profile Avatar */}
         <button 
           onClick={onOpenProfile} 
@@ -369,14 +377,14 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
         </button>
 
         {/* Center: Search Box */}
-        <div className="flex h-10 flex-1 items-center gap-2 rounded-xl bg-gray-100/90 px-3.5 border border-transparent focus-within:border-emerald-500 focus-within:bg-white transition-all">
+        <div className={cn("flex h-10 flex-1 items-center gap-2 rounded-xl px-3.5 border transition-all", isDarkMode ? "bg-gray-800 border-gray-700 text-white" : "bg-gray-100/90 border-transparent focus-within:border-emerald-500 focus-within:bg-white text-gray-900")}>
           <Search className="h-4 w-4 text-gray-400 shrink-0" strokeWidth={2} />
           <input 
             type="text" 
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search symbol or username" 
-            className="flex-1 bg-transparent text-xs text-gray-900 outline-none placeholder:text-gray-400 font-medium" 
+            className={cn("flex-1 bg-transparent text-xs outline-none font-medium", isDarkMode ? "text-white placeholder:text-gray-500" : "text-gray-900 placeholder:text-gray-400")} 
           />
           {searchQuery && (
             <button onClick={() => setSearchQuery('')} className="text-gray-400 hover:text-gray-600 p-0.5">
@@ -384,10 +392,22 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
             </button>
           )}
         </div>
+
+        {/* Dark Mode Toggle */}
+        <button
+          onClick={toggleDarkMode}
+          className={cn(
+            "p-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center shrink-0",
+            isDarkMode ? "bg-gray-800 text-amber-400 border border-gray-700" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+          )}
+          title="Toggle Dark Mode"
+        >
+          {isDarkMode ? '🌙' : '☀️'}
+        </button>
       </header>
 
       {/* TOP NAVIGATION TABS: MARKET | GLOBAL | BONDS | REKSADANA */}
-      <div className="flex px-4 border-b border-gray-100 bg-white sticky top-14 z-10">
+      <div className={cn("flex px-4 border-b sticky top-14 z-10 transition-colors", isDarkMode ? "bg-[#1E1E1E] border-gray-800" : "bg-white border-gray-100")}>
         {(['MARKET', 'GLOBAL', 'BONDS', 'REKSADANA'] as const).map((tab) => {
           const isActive = activeTab === tab;
           return (
@@ -401,14 +421,14 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
               }}
               className={cn(
                 "flex-1 py-3 text-[11px] font-bold tracking-wide relative text-center transition-colors cursor-pointer",
-                isActive ? "text-[#00AA5B]" : "text-gray-400 hover:text-gray-600"
+                isActive ? "text-[#00B26A]" : isDarkMode ? "text-gray-400 hover:text-gray-200" : "text-gray-400 hover:text-gray-600"
               )}
             >
               <div className="inline-flex items-center justify-center relative">
                 <span>{tab}</span>
               </div>
               {isActive && (
-                <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#00AA5B] rounded-t-full" />
+                <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#00B26A] rounded-t-full" />
               )}
             </button>
           );
@@ -535,26 +555,28 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
             {/* Gray Section Divider Strip */}
             <div className="h-2 bg-[#F4F4F6] border-y border-gray-100/90" />
 
-            {/* 3. TRENDING SECTION (EXACT ORDER & DATA FROM SCREENSHOT) */}
-            <div className="bg-white">
+            {/* 3. TRENDING SECTION */}
+            <div className={cn("transition-colors", isDarkMode ? "bg-[#1E1E1E] text-[#E0E0E0]" : "bg-white text-gray-900")}>
               <div className="px-4 pt-3.5 pb-1">
-                <h3 className="text-[15px] font-bold text-gray-900 tracking-tight">
+                <h3 className={cn("text-[15px] font-bold tracking-tight", isDarkMode ? "text-white" : "text-gray-900")}>
                   Trending
                 </h3>
               </div>
 
-              {/* Trending Stocks List */}
-              <div className="divide-y divide-gray-100/60 px-4">
+              {/* Trending Stocks List (Limited to 5 items) */}
+              <div className={cn("divide-y px-4", isDarkMode ? "divide-gray-800" : "divide-gray-100/60")}>
                 {[
-                  { symbol: 'CUAN', name: 'Petrindo Jaya Kreasi Tbk.', note: '', defaultPrice: 885, defaultChange: -25, defaultPct: -2.75 },
-                  { symbol: 'BUMI', name: 'Bumi Resources Tbk', note: '', defaultPrice: 177, defaultChange: -3, defaultPct: -1.67 },
-                  { symbol: 'BMRI', name: 'Bank Mandiri (Persero) Tbk.', note: 'C', defaultPrice: 4030, defaultChange: 10, defaultPct: 0.25 },
-                  { symbol: 'DSSA', name: 'Dian Swastatika Sentosa Tbk', note: '', defaultPrice: 1090, defaultChange: 35, defaultPct: 3.32 },
-                  { symbol: 'PTRO', name: 'Petrosea Tbk.', note: '', defaultPrice: 5300, defaultChange: 0, defaultPct: 0.00 },
-                  { symbol: 'JARR', name: 'Jhonlin Agro Raya Tbk.', note: '', defaultPrice: 3600, defaultChange: -590, defaultPct: -14.08 },
-                  { symbol: 'SRSN', name: 'Indo Acidatama Tbk', note: '', defaultPrice: 129, defaultChange: 13, defaultPct: 11.21 },
-                  { symbol: 'SINI', name: 'Singaraja Putra Tbk.', note: '', defaultPrice: 16900, defaultChange: 100, defaultPct: 0.60 }
-                ].map(({ symbol, name, note, defaultPrice, defaultChange, defaultPct }) => {
+                  { symbol: 'FORU', name: 'Fortune Indonesia Tbk', note: '', defaultPrice: 144, defaultChange: 20, defaultPct: 16.13 },
+                  { symbol: 'GOTO', name: 'GoTo Gojek Tokopedia Tbk.', note: '🔒 Ⓒ', defaultPrice: 30, defaultChange: -1, defaultPct: -3.23 },
+                  { symbol: 'DSSA', name: 'Dian Swastatika Sentosa Tbk', note: '', defaultPrice: 1130, defaultChange: -35, defaultPct: -3.00 },
+                  { symbol: 'TRUE', name: 'Triniti Dinamik Tbk', note: '🔒', defaultPrice: 64, defaultChange: 2, defaultPct: 3.23 },
+                  { symbol: 'SQMI', name: 'Wilton Makmur Indonesia Tbk.', note: '', defaultPrice: 106, defaultChange: 9, defaultPct: 9.28 },
+                  { symbol: 'BBCA', name: 'Bank Central Asia Tbk.', note: '', defaultPrice: 6050, defaultChange: -50, defaultPct: -0.82 },
+                  { symbol: 'MDIA', name: 'Intermedia Capital Tbk.', note: '🔒', defaultPrice: 138, defaultChange: -14, defaultPct: -9.21 },
+                  { symbol: 'BUMI', name: 'Bumi Resources Tbk', note: '', defaultPrice: 180, defaultChange: -4, defaultPct: -2.17 },
+                  { symbol: 'DEWA', name: 'Darma Henwa Tbk', note: '', defaultPrice: 358, defaultChange: -6, defaultPct: -1.65 },
+                  { symbol: 'CUAN', name: 'Petrindo Jaya Kreasi Tbk.', note: '', defaultPrice: 840, defaultChange: -10, defaultPct: -1.18 }
+                ].slice(0, showAllTrending ? 10 : 5).map(({ symbol, name, note, defaultPrice, defaultChange, defaultPct }) => {
                   const q = assetQuotes[symbol];
                   const price = q && typeof q.price === 'number' ? q.price : defaultPrice;
                   const change = q && typeof q.change === 'number' ? q.change : defaultChange;
@@ -566,13 +588,13 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                     <div
                       key={`trending-${symbol}`}
                       onClick={() => setSelectedAsset(symbol)}
-                      className="py-3 flex items-center justify-between hover:bg-gray-50/60 cursor-pointer transition-colors group"
+                      className={cn("py-3 flex items-center justify-between cursor-pointer transition-colors group", isDarkMode ? "hover:bg-white/5" : "hover:bg-gray-50/60")}
                     >
                       <div className="flex items-center gap-3">
                         <AssetLogo symbol={symbol} size="md" className="w-10 h-10 group-hover:scale-105 transition-transform shrink-0" />
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[14px] font-bold text-gray-900 tracking-tight">{symbol}</span>
+                            <span className={cn("text-[14px] font-bold tracking-tight", isDarkMode ? "text-white" : "text-gray-900")}>{symbol}</span>
                             {note && (
                               <span className="text-[9.5px] font-bold px-1 py-0.2 rounded-xs bg-[#FAF5FF] text-[#7E22CE] border border-[#D8B4FE] leading-none">
                                 {note}
@@ -586,26 +608,106 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                       </div>
 
                       <div className="text-right">
-                        <div className="text-[14px] font-bold text-gray-900 tracking-tight font-sans">
+                        <div className={cn("text-[14px] font-bold tracking-tight font-sans", isDarkMode ? "text-white" : "text-gray-900")}>
                           {Math.round(price).toLocaleString('id-ID')}
                         </div>
                         <div className={cn(
                           "text-[12px] font-normal tracking-tight font-sans",
-                          isZero ? "text-gray-500" : isUp ? "text-[#00AA5B]" : "text-[#E11D48]"
+                          isZero ? "text-gray-500" : isUp ? "text-[#00B26A]" : "text-[#E11D48]"
                         )}>
-                          {isZero ? (
-                            '0(0.00%)'
-                          ) : isUp ? (
-                            `+${Math.round(change)}(+${pct.toFixed(2)}%)`
-                          ) : (
-                            `${Math.round(change)}(${pct.toFixed(2)}%)`
-                          )}
+                          {isZero ? '0(0.00%)' : isUp ? `+${Math.round(change)}(+${pct.toFixed(2)}%)` : `${Math.round(change)}(${pct.toFixed(2)}%)`}
                         </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
+
+              {!showAllTrending && (
+                <div className="px-4 pt-2 pb-3">
+                  <button
+                    onClick={() => setShowAllTrending(true)}
+                    className="text-xs font-bold text-[#00B26A] hover:underline flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <span>Selengkapnya</span>
+                    <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.5} />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Gray Section Divider Strip */}
+            <div className={cn("h-2 border-y", isDarkMode ? "bg-black border-gray-800" : "bg-[#F4F4F6] border-gray-100/90")} />
+
+            {/* 4. MOVERS SECTION */}
+            <div className={cn("transition-colors", isDarkMode ? "bg-[#1E1E1E] text-[#E0E0E0]" : "bg-white text-gray-900")}>
+              <div className="px-4 pt-3.5 pb-2">
+                <h3 className={cn("text-[15px] font-bold tracking-tight mb-2", isDarkMode ? "text-white" : "text-gray-900")}>
+                  Movers
+                </h3>
+                {/* Tabs */}
+                <div className={cn("flex items-center gap-4 border-b text-xs font-semibold overflow-x-auto no-scrollbar", isDarkMode ? "border-gray-800" : "border-gray-100")}>
+                  {(['Top Gainer', 'Top Loser', 'Top Value', 'Top Volume', 'Top Frequency'] as const).map(tab => (
+                    <button
+                      key={tab}
+                      onClick={() => setActiveMoversTab(tab)}
+                      className={cn(
+                        "pb-2 whitespace-nowrap cursor-pointer transition-colors relative",
+                        activeMoversTab === tab ? "text-[#00B26A] font-bold border-b-2 border-[#00B26A]" : "text-gray-400 hover:text-gray-600"
+                      )}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={cn("divide-y px-4", isDarkMode ? "divide-gray-800" : "divide-gray-100/60")}>
+                {[
+                  { symbol: 'AKKU', name: 'Anugerah Kagum Karya Utama Tbk.', price: 71, change: 18, pct: 33.96 },
+                  { symbol: 'ASMI', name: 'Asuransi Maximus Graha Persada Tbk', price: 44, change: 11, pct: 33.33 },
+                  { symbol: 'PGLI', name: 'Pembangunan Graha Lestari Indah Tbk.', price: 396, change: 78, pct: 24.53 },
+                  { symbol: 'MPXL', name: 'MPX Logistics International Tbk.', price: 316, change: 54, pct: 20.61 },
+                  { symbol: 'INCI', name: 'Intanwijaya Internasional Tbk', price: 1025, change: 175, pct: 20.59 },
+                  { symbol: 'ARTO', name: 'Bank Jago Tbk.', price: 3420, change: 240, pct: 7.54 },
+                  { symbol: 'ANTM', name: 'Aneka Tambang Tbk.', price: 1580, change: 95, pct: 6.40 }
+                ].slice(0, showAllMovers ? 10 : 5).map(({ symbol, name, price, change, pct }) => (
+                  <div
+                    key={`movers-${symbol}`}
+                    onClick={() => setSelectedAsset(symbol)}
+                    className={cn("py-3 flex items-center justify-between cursor-pointer transition-colors group", isDarkMode ? "hover:bg-white/5" : "hover:bg-gray-50/60")}
+                  >
+                    <div className="flex items-center gap-3">
+                      <AssetLogo symbol={symbol} size="md" className="w-10 h-10 group-hover:scale-105 transition-transform shrink-0" />
+                      <div>
+                        <span className={cn("text-[14px] font-bold tracking-tight block", isDarkMode ? "text-white" : "text-gray-900")}>{symbol}</span>
+                        <p className="text-[11.5px] text-gray-400 font-normal leading-tight mt-0.5 truncate max-w-[170px] sm:max-w-[240px]">{name}</p>
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <div className={cn("text-[14px] font-bold tracking-tight font-sans", isDarkMode ? "text-white" : "text-gray-900")}>
+                        {price.toLocaleString('id-ID')}
+                      </div>
+                      <div className="text-[12px] font-bold text-[#00B26A]">
+                        +{change}(+{pct.toFixed(2)}%)
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {!showAllMovers && (
+                <div className="px-4 pt-2 pb-3">
+                  <button
+                    onClick={() => setShowAllMovers(true)}
+                    className="text-xs font-bold text-[#00B26A] hover:underline flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <span>Selengkapnya</span>
+                    <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.5} />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* 4. DAFTAR SAHAM IDX LENGKAP */}
@@ -624,14 +726,14 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                   onClick={() => setShowAllStocksModal(true)}
                   className="text-xs font-bold text-[#00AA5B] flex items-center gap-0.5 hover:underline cursor-pointer"
                 >
-                  <span>Lihat Semua</span>
+                  <span>Selengkapnya</span>
                   <ChevronRight className="w-3.5 h-3.5 text-[#00AA5B]" strokeWidth={2.5} />
                 </button>
               </div>
 
               {/* List of Stocks */}
               <div className="space-y-1.5 pt-1">
-                {ALL_GLOBAL_ASSETS.filter(a => a.category === 'Saham IDX').map((asset, idx) => {
+                {ALL_GLOBAL_ASSETS.filter(a => a.category === 'Saham IDX').slice(0, 5).map((asset, idx) => {
                   const q = assetQuotes[asset.symbol];
                   const price = q ? q.price : asset.basePrice;
                   const pct = q ? q.pctChange : 0;

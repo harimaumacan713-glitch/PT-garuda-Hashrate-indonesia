@@ -4,9 +4,10 @@ import {
   Globe, TrendingUp, TrendingDown, RefreshCw, ZoomIn, ZoomOut, 
   Maximize2, Minimize2, Eye, Filter, ArrowUpRight, ArrowDownRight,
   Activity, Play, Pause, Layers, SlidersHorizontal, Info, X, ExternalLink,
-  ChevronRight, Sparkles, BarChart3, Clock
+  ChevronRight, Sparkles, BarChart3, Clock, Search
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { ProfessionalTradingChartModal, ChartAssetItem } from './ProfessionalTradingChartModal';
 
 export interface GlobalIndexItem {
   code: string;
@@ -97,12 +98,58 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
   const [isLiveStreaming, setIsLiveStreaming] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [inspectedIndex, setInspectedIndex] = useState<GlobalIndexItem | null>(null);
+  const [selectedChartAsset, setSelectedChartAsset] = useState<ChartAssetItem | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [hoveredIndex, setHoveredIndex] = useState<GlobalIndexItem | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
   const [lastTickCode, setLastTickCode] = useState<string | null>(null);
 
+  // Dynamic Market Instruments Service State
+  const [marketInstruments, setMarketInstruments] = useState<any[]>([]);
+  const [searchedInstruments, setSearchedInstruments] = useState<any[]>([]);
+  const [isSearchingAssets, setIsSearchingAssets] = useState<boolean>(false);
+  const [showInstrumentExplorer, setShowInstrumentExplorer] = useState<boolean>(false);
+  const [instrumentSearch, setInstrumentSearch] = useState<string>('');
+  const [selectedAssetType, setSelectedAssetType] = useState<string>('All');
+  const [apiErrorBanner, setApiErrorBanner] = useState<boolean>(false);
+
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+
+  // Convert any dynamic instrument to GlobalIndexItem for unified Asset Information modal
+  const toInspectedAssetItem = (inst: any): GlobalIndexItem => {
+    const price = typeof inst.price === 'number' && !isNaN(inst.price) ? inst.price : 0;
+    const change = typeof inst.change === 'number' && !isNaN(inst.change) ? inst.change : 0;
+    const pctChange = typeof inst.changePercent === 'number' && !isNaN(inst.changePercent)
+      ? inst.changePercent
+      : (typeof inst.pctChange === 'number' && !isNaN(inst.pctChange) ? inst.pctChange : 0);
+    const prevClose = typeof inst.prevClose === 'number' && !isNaN(inst.prevClose) ? inst.prevClose : (price - change);
+    const dayHigh = typeof inst.dayHigh === 'number' && !isNaN(inst.dayHigh) ? inst.dayHigh : Math.max(price, prevClose);
+    const dayLow = typeof inst.dayLow === 'number' && !isNaN(inst.dayLow) ? inst.dayLow : Math.min(price, prevClose);
+    const open = typeof inst.open === 'number' && !isNaN(inst.open) ? inst.open : prevClose;
+
+    return {
+      code: inst.symbol || inst.code,
+      symbol: inst.yahooSymbol || inst.symbol || inst.code,
+      name: inst.name || inst.symbol,
+      region: (inst.region === 'Americas' || inst.region === 'Asia-Pacific' || inst.region === 'Europe & Middle East') ? inst.region : 'Asia-Pacific',
+      country: `${inst.assetType || inst.market || 'Market'} · ${inst.exchange || inst.currency || 'Global'}`,
+      flag: inst.flag || '📊',
+      price,
+      previousClose: prevClose,
+      change,
+      pctChange,
+      dayHigh,
+      dayLow,
+      open,
+      marketCapTrillion: 1.0,
+      weight: 1.0,
+      volume: inst.volume ? String(inst.volume) : '-',
+      status: 'OPEN',
+      sparkline: [prevClose, open, dayLow, (dayHigh + dayLow) / 2, dayHigh, price].filter(v => typeof v === 'number' && !isNaN(v) && v > 0),
+      updatedAt: Date.now()
+    };
+  };
 
   // Fetch real-time quotes from API with fallback
   const fetchGlobalIndices = async (manual = false) => {
@@ -113,10 +160,13 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
         const data = await res.json();
         if (data && data.success && Array.isArray(data.indices) && data.indices.length > 0) {
           setIndices(data.indices);
+          setApiErrorBanner(false);
         }
+      } else {
+        setApiErrorBanner(true);
       }
     } catch (err) {
-      console.warn('Using local dynamic cache for global indices');
+      setApiErrorBanner(true);
     } finally {
       if (manual) setTimeout(() => setIsRefreshing(false), 400);
     }
@@ -124,56 +174,112 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
 
   useEffect(() => {
     fetchGlobalIndices();
+    fetch('/api/market-instruments')
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.success && Array.isArray(data.instruments)) {
+          setMarketInstruments(data.instruments);
+        }
+      })
+      .catch(() => {});
   }, []);
 
-  // Real-time micro-ticks when streaming is enabled
+  // Dynamic live search against provider when user types in either search bar
+  const activeQuery = (showInstrumentExplorer ? instrumentSearch : searchQuery).trim();
+  useEffect(() => {
+    if (!activeQuery) {
+      setSearchedInstruments([]);
+      setIsSearchingAssets(false);
+      return;
+    }
+    let active = true;
+    setIsSearchingAssets(true);
+    const timer = setTimeout(() => {
+      fetch(`/api/market-instruments?q=${encodeURIComponent(activeQuery)}`)
+        .then(res => res.json())
+        .then(data => {
+          if (active && data && data.success && Array.isArray(data.instruments)) {
+            setSearchedInstruments(data.instruments);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setIsSearchingAssets(false);
+        });
+    }, 260);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [activeQuery]);
+
+  const filteredInstruments = useMemo(() => {
+    const q = instrumentSearch.trim().toLowerCase();
+    let list = q && searchedInstruments.length > 0 ? searchedInstruments : marketInstruments;
+    if (selectedAssetType !== 'All') {
+      list = list.filter(item =>
+        String(item.assetType || '').toLowerCase() === selectedAssetType.toLowerCase() ||
+        String(item.market || '').toLowerCase() === selectedAssetType.toLowerCase()
+      );
+    }
+    if (q) {
+      list = list.filter(item =>
+        String(item.symbol || '').toLowerCase().includes(q) ||
+        String(item.name || '').toLowerCase().includes(q) ||
+        String(item.market || '').toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [marketInstruments, searchedInstruments, selectedAssetType, instrumentSearch]);
+
+  // Inline search matches for any asset typed in the main Heatmap search bar
+  const inlineMatchedAssets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const base = searchedInstruments.length > 0 ? searchedInstruments : marketInstruments;
+    return base.filter(item =>
+      String(item.symbol || '').toLowerCase().includes(q) ||
+      String(item.name || '').toLowerCase().includes(q)
+    ).slice(0, 8);
+  }, [searchQuery, searchedInstruments, marketInstruments]);
+
+  // Real-time provider updates when live streaming is enabled (no random prices)
   useEffect(() => {
     if (!isLiveStreaming) return;
 
     const interval = setInterval(() => {
-      setIndices(prev => {
-        // Pick 1-2 random indices to update subtly
-        const targetIdx = Math.floor(Math.random() * prev.length);
-        const item = prev[targetIdx];
-        if (!item) return prev;
-
-        const delta = (Math.random() - 0.49) * 0.08;
-        const newPctChange = Number((item.pctChange + delta).toFixed(2));
-        const prevClose = item.previousClose;
-        const newPrice = Number((prevClose * (1 + newPctChange / 100)).toFixed(2));
-        const newChange = Number((newPrice - prevClose).toFixed(2));
-        
-        const newSparkline = [...item.sparkline.slice(1), newPrice];
-
-        setLastTickCode(item.code);
-        setTimeout(() => setLastTickCode(null), 1200);
-
-        return prev.map((idxItem, i) => {
-          if (i === targetIdx) {
-            return {
-              ...idxItem,
-              price: newPrice,
-              pctChange: newPctChange,
-              change: newChange,
-              sparkline: newSparkline,
-              dayHigh: Math.max(idxItem.dayHigh, newPrice),
-              dayLow: Math.min(idxItem.dayLow, newPrice),
-              updatedAt: Date.now()
-            };
+      fetchGlobalIndices(false);
+      fetch('/api/market-instruments')
+        .then(res => res.json())
+        .then(data => {
+          if (data && data.success && Array.isArray(data.instruments)) {
+            setMarketInstruments(data.instruments);
           }
-          return idxItem;
-        });
-      });
-    }, 2800);
+        })
+        .catch(() => {});
+    }, 8000);
 
     return () => clearInterval(interval);
   }, [isLiveStreaming]);
 
-  // Filter indices by selected region
+  // Filter indices by selected region and search query
   const filteredIndices = useMemo(() => {
-    if (selectedRegion === 'All') return indices;
-    return indices.filter(item => item.region === selectedRegion);
-  }, [indices, selectedRegion]);
+    let list = indices;
+    if (selectedRegion !== 'All') {
+      list = list.filter(item => item.region === selectedRegion);
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      list = list.filter(item => 
+        item.code.toLowerCase().includes(q) || 
+        item.name.toLowerCase().includes(q) || 
+        item.symbol.toLowerCase().includes(q) ||
+        item.country.toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [indices, selectedRegion, searchQuery]);
 
   // Summary statistics
   const summary = useMemo(() => {
@@ -351,7 +457,7 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
           .attr('font-size', '9px')
           .attr('font-weight', '700')
           .attr('fill', '#ffffff')
-          .text(`${d.data.pctChange > 0 ? '+' : ''}${d.data.pctChange.toFixed(2)}%`);
+          .text(`${(d.data.pctChange || 0) > 0 ? '+' : ''}${Number(d.data.pctChange || 0).toFixed(2)}%`);
         return;
       }
 
@@ -367,7 +473,7 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
 
       topGroup.append('text')
         .attr('font-size', isLarge ? '12px' : '10px')
-        .text(d.data.flag);
+        .text(d.data.flag || '');
 
       topGroup.append('text')
         .attr('x', isLarge ? 18 : 14)
@@ -378,6 +484,7 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
         .text(d.data.code);
 
       // Line 2: Current Price Level
+      const currentPriceNum = Number(d.data.price || 0);
       g.append('text')
         .attr('x', 8)
         .attr('y', isLarge ? 38 : 31)
@@ -385,17 +492,18 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
         .attr('font-weight', '600')
         .attr('fill', 'rgba(255,255,255,0.92)')
         .attr('font-family', 'ui-monospace, monospace')
-        .text(d.data.price >= 1000 ? d.data.price.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) : d.data.price.toFixed(2));
+        .text(currentPriceNum >= 1000 ? currentPriceNum.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) : currentPriceNum.toFixed(2));
 
       // Line 3: Percentage Change
       const changeGroup = g.append('g')
         .attr('transform', `translate(8, ${isLarge ? 56 : 46})`);
 
+      const currentPct = Number(d.data.pctChange || 0);
       changeGroup.append('text')
         .attr('font-size', fontSizePct)
         .attr('font-weight', '800')
         .attr('fill', '#ffffff')
-        .text(`${d.data.pctChange > 0 ? '+' : ''}${d.data.pctChange.toFixed(2)}%`);
+        .text(`${currentPct > 0 ? '+' : ''}${currentPct.toFixed(2)}%`);
 
       // If large tile, also show full country/index title & status dot
       if (isLarge && h > 85) {
@@ -441,7 +549,17 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {/* Dynamic Instrument Explorer Button */}
+          <button
+            onClick={() => setShowInstrumentExplorer(true)}
+            className="px-2.5 py-1 bg-emerald-50 text-[#00B26A] hover:bg-emerald-100 border border-emerald-200 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+            title="Eksplorasi Semua Aset Pasar Dinamis"
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>Cari Aset ({marketInstruments.length > 0 ? marketInstruments.length : '1,000+'})</span>
+          </button>
+
           {/* Live Stream Toggle */}
           <button
             onClick={() => setIsLiveStreaming(!isLiveStreaming)}
@@ -535,6 +653,91 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
           </div>
         )}
       </div>
+
+      {/* Search Bar for Heatmap / Assets */}
+      <div className="px-4 py-2 bg-white border-b border-gray-100 flex items-center gap-2">
+        <Search className="w-4 h-4 text-gray-400 shrink-0" />
+        <input
+          type="text"
+          placeholder="Cari saham IDX/US, crypto, forex, ETF, indeks, komoditas (Cth: IHSG, BBCA, GOTO, BTC, NVDA, SPY, GOLD)..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="w-full text-xs text-gray-900 bg-transparent focus:outline-hidden"
+        />
+        {isSearchingAssets && searchQuery && (
+          <RefreshCw className="w-3.5 h-3.5 text-[#00B26A] animate-spin shrink-0" />
+        )}
+        {searchQuery && (
+          <button onClick={() => setSearchQuery('')} className="text-gray-400 hover:text-gray-600 text-xs font-bold shrink-0">
+            ✕
+          </button>
+        )}
+      </div>
+
+      {/* Dynamic Multi-Asset Search Results Bar (when user types in Heatmap search bar) */}
+      {searchQuery.trim() && (
+        <div className="px-4 py-2 bg-emerald-50/40 border-b border-emerald-100">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-bold text-gray-600">
+              Hasil Pencarian Aset Market ({inlineMatchedAssets.length} ditemukan) — Klik untuk Info Aset atau Chart:
+            </span>
+            <button
+              onClick={() => {
+                const sym = searchQuery.trim().toUpperCase();
+                setSelectedChartAsset({
+                  symbol: sym,
+                  name: sym,
+                  price: 0,
+                  change: 0,
+                  pctChange: 0,
+                  market: 'GLOBAL'
+                });
+              }}
+              className="text-[10px] font-bold text-[#00B26A] hover:underline cursor-pointer"
+            >
+              Buka Chart "{searchQuery.trim().toUpperCase()}" Langsung →
+            </button>
+          </div>
+          {inlineMatchedAssets.length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              {inlineMatchedAssets.map((inst, idx) => {
+                const pct = Number(inst.changePercent ?? 0);
+                return (
+                  <div
+                    key={`${inst.symbol}_${idx}`}
+                    onClick={() => setInspectedIndex(toInspectedAssetItem(inst))}
+                    className="flex items-center gap-2 px-2.5 py-1.5 bg-white hover:bg-emerald-50 border border-gray-200 hover:border-emerald-300 rounded-lg cursor-pointer shrink-0 transition-all shadow-2xs"
+                  >
+                    <span>{inst.flag || '📊'}</span>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-black text-gray-900">{inst.symbol}</span>
+                        <span className="text-[9px] text-gray-500 font-mono">{inst.assetType}</span>
+                        <span className={cn("text-[10px] font-bold font-mono", pct >= 0 ? "text-emerald-600" : "text-rose-600")}>
+                          {pct >= 0 ? '+' : ''}{pct.toFixed(2)}%
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-gray-500 truncate max-w-[140px]">{inst.name}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {apiErrorBanner && (
+        <div className="px-4 py-1.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between text-[11px] text-amber-800">
+          <span>Data market tidak tersedia sementara dari jaringan — menampilkan snapshot terakhir.</span>
+          <button
+            onClick={() => fetchGlobalIndices(true)}
+            className="font-bold underline hover:text-amber-950 cursor-pointer"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
 
       {/* Market Breadth Ticker Line */}
       <div className="px-4 py-1.5 bg-gray-900 text-gray-300 text-[10px] font-medium flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
@@ -733,11 +936,11 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
                 </div>
                 <div className={cn(
                   "flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold font-mono",
-                  inspectedIndex.pctChange >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                  (inspectedIndex?.pctChange || 0) >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
                 )}>
-                  {inspectedIndex.pctChange >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                  <span>{inspectedIndex.pctChange >= 0 ? '+' : ''}{inspectedIndex.pctChange.toFixed(2)}%</span>
-                  <span className="text-[10px] opacity-75">({inspectedIndex.change >= 0 ? '+' : ''}{inspectedIndex.change.toFixed(2)})</span>
+                  {(inspectedIndex?.pctChange || 0) >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
+                  <span>{(inspectedIndex?.pctChange || 0) >= 0 ? '+' : ''}{Number(inspectedIndex?.pctChange || 0).toFixed(2)}%</span>
+                  <span className="text-[10px] opacity-75">({(inspectedIndex?.change || 0) >= 0 ? '+' : ''}{Number(inspectedIndex?.change || 0).toFixed(2)})</span>
                 </div>
               </div>
 
@@ -756,12 +959,12 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
                       </linearGradient>
                     </defs>
                     {(() => {
-                      const pts = inspectedIndex.sparkline;
+                      const pts = inspectedIndex?.sparkline && inspectedIndex.sparkline.length > 0 ? inspectedIndex.sparkline : [100, 101, 102];
                       const min = Math.min(...pts);
                       const max = Math.max(...pts);
                       const range = max - min || 1;
                       const coords = pts.map((val, i) => {
-                        const x = (i / (pts.length - 1)) * 200;
+                        const x = (i / Math.max(1, pts.length - 1)) * 200;
                         const y = 55 - ((val - min) / range) * 50;
                         return `${x},${y}`;
                       });
@@ -832,17 +1035,215 @@ export function GlobalMarketHeatmap({ onSelectIndex, className, compact = false 
               </button>
               <button
                 onClick={() => {
+                  if (!inspectedIndex) return;
+                  const assetItem: ChartAssetItem = {
+                    symbol: inspectedIndex.code,
+                    name: inspectedIndex.name,
+                    price: inspectedIndex.price,
+                    change: inspectedIndex.change,
+                    pctChange: inspectedIndex.pctChange,
+                    high: inspectedIndex.dayHigh,
+                    low: inspectedIndex.dayLow,
+                    open: inspectedIndex.open,
+                    volume: inspectedIndex.volume,
+                    market: inspectedIndex.region
+                  };
                   setInspectedIndex(null);
+                  setSelectedChartAsset(assetItem);
                   if (onSelectIndex) onSelectIndex(inspectedIndex);
                 }}
-                className="px-4 py-2 rounded-lg text-xs font-bold bg-[#00B26A] text-white hover:bg-[#009e5e] shadow-xs flex items-center gap-1.5 transition-colors"
+                className="px-4 py-2 rounded-lg text-xs font-bold bg-[#00B26A] text-white hover:bg-[#009e5e] shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <span>Lihat Analisis Pasar</span>
+                <span>Lihat Chart Profesional</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Market Instrument Explorer Modal */}
+      {showInstrumentExplorer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden shadow-2xl border border-gray-100 flex flex-col animate-scale-up">
+            {/* Modal Header */}
+            <div className="p-4 bg-gradient-to-r from-gray-900 to-slate-800 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                  <Search className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold">Eksplorasi Semua Aset Pasar (API Dinamis)</h3>
+                  <p className="text-xs text-gray-300">Mendukung Saham IDX, US, Kripto, Forex, Komoditas, & Indeks</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowInstrumentExplorer(false)}
+                className="p-1.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Search & Filters */}
+            <div className="p-4 bg-gray-50 border-b border-gray-100 space-y-3">
+              <div className="relative">
+                <Search className="absolute left-3.5 top-3 w-4 h-4 text-gray-400" />
+                <input
+                  type="text"
+                  value={instrumentSearch}
+                  onChange={(e) => setInstrumentSearch(e.target.value)}
+                  placeholder="Cari berdasarkan symbol (mis. BBCA, BTC, GOLD) atau nama..."
+                  className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#00B26A]"
+                />
+              </div>
+
+              {/* Category Pills */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {['All', 'Stock', 'Crypto', 'Forex', 'Index', 'ETF', 'Commodity'].map(type => (
+                  <button
+                    key={type}
+                    onClick={() => setSelectedAssetType(type)}
+                    className={cn(
+                      "px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer",
+                      selectedAssetType === type 
+                        ? "bg-[#00B26A] text-white shadow-xs" 
+                        : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-100"
+                    )}
+                  >
+                    {type === 'All' ? 'Semua Aset' : type}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Instrument List */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[50vh]">
+              {filteredInstruments.length === 0 ? (
+                <div className="text-center py-10 text-gray-400 text-xs space-y-3">
+                  <p>
+                    {isSearchingAssets
+                      ? `Mencari "${instrumentSearch}" di market-data provider...`
+                      : 'Tidak ada aset yang ditemukan di daftar lokal dengan kata kunci tersebut.'}
+                  </p>
+                  {instrumentSearch.trim() && (
+                    <button
+                      onClick={() => {
+                        const sym = instrumentSearch.trim().toUpperCase();
+                        setShowInstrumentExplorer(false);
+                        setSelectedChartAsset({
+                          symbol: sym,
+                          name: sym,
+                          price: 0,
+                          change: 0,
+                          pctChange: 0,
+                          market: 'GLOBAL'
+                        });
+                      }}
+                      className="px-4 py-2 bg-[#00B26A] text-white font-bold rounded-lg text-xs cursor-pointer"
+                    >
+                      Buka Chart "{instrumentSearch.trim().toUpperCase()}" Langsung dari Provider
+                    </button>
+                  )}
+                </div>
+              ) : (
+                filteredInstruments.map((inst, idx) => {
+                  const prc = typeof inst.price === 'number' && !isNaN(inst.price) ? inst.price : 0;
+                  const chg = typeof inst.change === 'number' && !isNaN(inst.change) ? inst.change : 0;
+                  const pct = typeof inst.changePercent === 'number' && !isNaN(inst.changePercent) ? inst.changePercent : 0;
+                  return (
+                    <div
+                      key={`${inst.symbol}_${idx}`}
+                      onClick={() => {
+                        setShowInstrumentExplorer(false);
+                        setInspectedIndex(toInspectedAssetItem(inst));
+                      }}
+                      className="p-3 bg-white hover:bg-emerald-50/50 border border-gray-100 hover:border-emerald-200 rounded-xl flex items-center justify-between cursor-pointer transition-all shadow-2xs group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-gray-100 group-hover:bg-emerald-100 flex items-center justify-center text-lg transition-colors shrink-0">
+                          {inst.flag || '📊'}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-extrabold text-sm text-gray-900">{inst.symbol}</span>
+                            <span className="text-[10px] font-mono text-gray-500">
+                              {inst.assetType || 'Asset'} · {inst.exchange || inst.market || 'Global'} · {inst.currency || 'USD'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-500 font-medium truncate">{inst.name}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0 ml-2">
+                        <div className="text-right">
+                          <div className="font-mono font-black text-sm text-gray-900">
+                            {inst.currency === 'IDR' ? 'Rp ' : (inst.currency === 'USD' ? '$' : '')}
+                            {prc > 0 ? prc.toLocaleString('en-US', { minimumFractionDigits: prc < 2 ? 4 : 2, maximumFractionDigits: prc < 2 ? 4 : 2 }) : '-'}
+                          </div>
+                          <div className={cn(
+                            "text-xs font-bold font-mono flex items-center justify-end gap-0.5",
+                            pct >= 0 ? "text-emerald-600" : "text-rose-600"
+                          )}>
+                            {pct >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                            <span>{pct >= 0 ? '+' : ''}{pct.toFixed(2)}%</span>
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const assetItem: ChartAssetItem = {
+                              symbol: inst.symbol,
+                              name: inst.name,
+                              price: prc,
+                              change: chg,
+                              pctChange: pct,
+                              high: inst.dayHigh ?? prc,
+                              low: inst.dayLow ?? prc,
+                              open: inst.open ?? (prc - chg),
+                              prevClose: inst.prevClose ?? (prc - chg),
+                              volume: inst.volume ? String(inst.volume) : '-',
+                              market: inst.market,
+                              assetType: inst.assetType,
+                              exchange: inst.exchange,
+                              currency: inst.currency
+                            };
+                            setShowInstrumentExplorer(false);
+                            setSelectedChartAsset(assetItem);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#00B26A] hover:bg-[#009e5e] text-white text-[11px] font-bold transition-colors cursor-pointer"
+                          title="Langsung Buka Candlestick Chart"
+                        >
+                          Chart
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+              <span>Total {filteredInstruments.length} instrumen tersedia dari market-data provider</span>
+              <button
+                onClick={() => setShowInstrumentExplorer(false)}
+                className="px-4 py-2 rounded-lg font-semibold bg-gray-200 text-gray-700 hover:bg-gray-300 transition-colors"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Professional Candlestick Chart Terminal Modal */}
+      {selectedChartAsset && (
+        <ProfessionalTradingChartModal
+          asset={selectedChartAsset}
+          onClose={() => setSelectedChartAsset(null)}
+        />
       )}
     </div>
   );

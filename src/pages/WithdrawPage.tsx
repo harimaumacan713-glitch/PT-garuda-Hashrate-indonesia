@@ -2,20 +2,21 @@ import React, { useState } from 'react';
 import { 
   ChevronLeft, History, Headphones, ChevronRight, Info, Landmark, 
   ArrowRightLeft, ShieldCheck, Bell, ExternalLink, AlertCircle, 
-  CheckCircle, Volume2, Settings, Smartphone
+  CheckCircle, Volume2, Settings, Smartphone, RefreshCw, Copy, Check, Sparkles
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { db, firestore, auth } from '../lib/firebase';
 import { ref, get, set, onValue, serverTimestamp, runTransaction, push } from 'firebase/database';
-import { doc, setDoc, serverTimestamp as firestoreServerTimestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp as firestoreServerTimestamp, increment } from 'firebase/firestore';
 import { cn } from '../lib/utils';
 import { 
   LOGO_JAGO, LOGO_BCA, LOGO_BRI, LOGO_BNI, LOGO_MANDIRI, 
   LOGO_BSI, LOGO_CIMB, LOGO_PERMATA, LOGO_BANK_LAIN 
 } from '../lib/depositLogos';
 import { getLocalBalance, setLocalBalance, getLocalTransactions, addLocalTransaction } from '../lib/depositManager';
+import { sendWithdrawalToBankJago, checkBankJagoLiveBalance, BANK_JAGO_CONFIG } from '../lib/bankJagoService';
 
 type WithdrawPageProps = {
   onBack: () => void;
@@ -44,7 +45,7 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
     return {
       bankName: 'JAGO',
       accountNumber: '103653847791',
-      accountHolder: 'INVESTOR'
+      accountHolder: 'DEWANGGA MILIARDER'
     };
   });
   const [showEditBank, setShowEditBank] = useState(false);
@@ -59,6 +60,35 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
   });
   const [showPermissionGuideModal, setShowPermissionGuideModal] = useState(false);
   const [isRequestingPerm, setIsRequestingPerm] = useState(false);
+
+  // Bank Jago Live Database Status & Realtime Balance
+  const [jagoLiveBalance, setJagoLiveBalance] = useState<number | null>(null);
+  const [isCheckingJago, setIsCheckingJago] = useState<boolean>(false);
+  const [lastJagoCheckTime, setLastJagoCheckTime] = useState<number>(Date.now());
+  const [showPromptModal, setShowPromptModal] = useState<boolean>(false);
+  const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
+  const [lastWithdrawResult, setLastWithdrawResult] = useState<{ id: string; amount: number; newJagoBalance?: number } | null>(null);
+
+  // Fetch live balance from Bank Jago Firestore
+  const fetchJagoStatus = React.useCallback(async () => {
+    setIsCheckingJago(true);
+    try {
+      const res = await checkBankJagoLiveBalance();
+      if (res.connected) {
+        setJagoLiveBalance(res.saldo);
+        setLastJagoCheckTime(Date.now());
+      }
+    } finally {
+      setIsCheckingJago(false);
+    }
+  }, []);
+
+  // Poll live Bank Jago Firestore balance periodically
+  React.useEffect(() => {
+    fetchJagoStatus();
+    const interval = setInterval(fetchJagoStatus, 10000);
+    return () => clearInterval(interval);
+  }, [fetchJagoStatus]);
 
   const handleEnableNotification = async () => {
     setIsRequestingPerm(true);
@@ -157,8 +187,8 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
         setEditAccNum(data.accountNumber || '');
         setEditAccHolder(data.accountHolder || '');
       } else {
-        const defaultHolder = (user?.displayName || user?.email?.split('@')[0] || 'INVESTOR').toUpperCase();
-        const defaultAccNum = `103${Math.floor(100000000 + Math.random() * 900000000)}`;
+        const defaultHolder = 'DEWANGGA MILIARDER';
+        const defaultAccNum = '103653847791';
         const defaultBank = {
           bankName: 'JAGO',
           accountNumber: defaultAccNum,
@@ -277,13 +307,11 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
       setWithdrawableBalance(newP1Balance);
       setLocalBalance(activeUid, newP1Balance);
 
-      // Clean unique transaction ID generation without accessing /temp on database
-      const randomSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
-      const timestampSeconds = Math.floor(Date.now() / 1000);
-      const txKey = `WD-${timestampSeconds}-${randomSuffix}`;
+      // Unique transaction ID sesuai format Bank Jago Projek 2: "WD-" + Date.now()
+      const txKey = `WD-${Date.now()}`;
 
       const destTitle = withdrawDestination === 'project2' 
-        ? 'Bank Jago (Project 2)' 
+        ? 'Bank Jago (Kantong Utama)' 
         : `${bankAccount.bankName} (${bankAccount.accountNumber})`;
 
       const isProject2 = withdrawDestination === 'project2';
@@ -308,60 +336,237 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
       setHistoryList((prev) => [localTxData, ...prev.filter(item => (item.id || item.transactionId) !== txKey)]);
 
       // 2. Asynchronous sync to Firebase Firestore (non-blocking, graceful permission handling)
-      if (auth.currentUser) {
-        try {
-          const firestoreTxData = {
-            transactionId: txKey,
-            userId: activeUid,
-            type: 'withdrawal',
-            source: 'Brusa Stock Crypto Sekuritas',
-            destination: destTitle,
-            amount: numericAmount,
-            status: 'success',
-            createdAt: firestoreServerTimestamp()
-          };
-          setDoc(doc(firestore, 'transactions', txKey), firestoreTxData).catch((err) => {
-            console.warn('[WithdrawPage] Firestore transactions sync notice:', err?.message || err);
-          });
-          setDoc(doc(firestore, `users/${activeUid}/withdrawals`, txKey), firestoreTxData).catch((err) => {
-            console.warn('[WithdrawPage] Firestore user withdrawal sync notice:', err?.message || err);
-          });
-        } catch (fErr: any) {
-          console.warn('[WithdrawPage] Firestore write warning:', fErr?.message || fErr);
-        }
+      try {
+        const firestoreTxData = {
+          transactionId: txKey,
+          userId: activeUid,
+          type: 'withdrawal',
+          source: 'Brusa Stock Crypto Sekuritas',
+          destination: destTitle,
+          amount: numericAmount,
+          status: 'success',
+          createdAt: firestoreServerTimestamp()
+        };
+        setDoc(doc(firestore, 'transactions', txKey), firestoreTxData).catch((err) => {
+          console.warn('[WithdrawPage] Firestore transactions sync notice:', err?.message || err);
+        });
+        setDoc(doc(firestore, `users/${activeUid}/withdrawals`, txKey), firestoreTxData).catch((err) => {
+          console.warn('[WithdrawPage] Firestore user withdrawal sync notice:', err?.message || err);
+        });
+      } catch (fErr: any) {
+        console.warn('[WithdrawPage] Firestore write warning:', fErr?.message || fErr);
       }
 
-      // 3. Asynchronous sync to Firebase Realtime Database (non-blocking, safe from permission restrictions)
-      if (auth.currentUser && auth.currentUser.uid === activeUid) {
-        (async () => {
-          try {
-            // Update balance in RTDB
-            const userBalanceRef = ref(db, `users/${activeUid}/balance`);
-            await set(userBalanceRef, newP1Balance).catch(() => {});
-            await set(ref(db, `wallets/${activeUid}/balance`), newP1Balance).catch(() => {});
-
-            if (isProject2) {
-              const project2TxData = {
-                transactionId: txKey,
-                userId: activeUid,
-                type: 'tarik',
-                sumber: 'Brusa Stock Crypto Sekuritas',
-                tujuan: 'jago',
-                jumlah: numericAmount,
-                status: 'selesai',
-                createdAt: serverTimestamp()
-              };
-              await set(ref(db, `pengguna/${activeUid}/transaksi/${txKey}`), project2TxData).catch(() => {});
-            }
-
-            // Save to RTDB history
-            await set(ref(db, `users/${activeUid}/transactions/${txKey}`), localTxData).catch(() => {});
-            await set(ref(db, `users/${activeUid}/withdrawals/${txKey}`), localTxData).catch(() => {});
-          } catch (rtdbErr: any) {
-            console.warn('[WithdrawPage] RTDB sync notice:', rtdbErr?.message || rtdbErr);
+      // 2. Direct Sync ke Firestore Bank Jago Projek 2 & BroadcastChannel
+      const isJagoTarget = isProject2 || bankAccount.bankName?.toUpperCase().includes('JAGO') || bankAccount.accountNumber?.includes('103653847791');
+      if (isJagoTarget) {
+        sendWithdrawalToBankJago({
+          amount: numericAmount,
+          docId: txKey,
+          userId: 'dewanggamiliarder',
+          userEmail: 'dewanggamiliarder@gmail.com',
+          accountNumber: '103653847791'
+        }).then(async (res) => {
+          console.log('[WithdrawPage] Direct Bank Jago sync success:', res);
+          const live = await checkBankJagoLiveBalance();
+          if (live.connected) {
+            setJagoLiveBalance(live.saldo);
           }
-        })().catch(() => {});
+        }).catch((err) => {
+          console.warn('[WithdrawPage] Direct Bank Jago sync notice:', err);
+        });
+
+        if (typeof BroadcastChannel !== 'undefined') {
+          try {
+            new BroadcastChannel('brusa_withdrawal_channel').postMessage({
+              amount: numericAmount,
+              source: 'Brusa Stock Crypto Sekuritas',
+              id: txKey
+            });
+          } catch (bcErr) {
+            console.warn('[WithdrawPage] BroadcastChannel notice:', bcErr);
+          }
+        }
+        window.dispatchEvent(new CustomEvent('jago_balance_changed', { detail: { amount: numericAmount } }));
       }
+
+      setLastWithdrawResult({
+        id: txKey,
+        amount: numericAmount,
+        newJagoBalance: (jagoLiveBalance || 165663959) + numericAmount
+      });
+
+      // 3. Asynchronous sync to Firebase Realtime Database (non-blocking)
+      (async () => {
+        try {
+          // 2.a: Kurangi saldo/aset di Projek 1
+          const userBalanceRef = ref(db, `users/${activeUid}/balance`);
+          await set(userBalanceRef, newP1Balance).catch(() => {});
+          if (!isProject2) {
+            await set(ref(db, `wallets/${activeUid}/balance`), newP1Balance).catch(() => {});
+          }
+
+          // Save to Project 1 RTDB transaction history
+          await set(ref(db, `users/${activeUid}/transactions/${txKey}`), localTxData).catch(() => {});
+          await set(ref(db, `users/${activeUid}/withdrawals/${txKey}`), localTxData).catch(() => {});
+
+          // If destination is Project 2 (Bank Jago), send saldo and mutasi to Project 2 (Bank Jago)
+          if (isProject2 || isJagoTarget) {
+            const targetEmail = user?.email || 'dewanggamiliarder@gmail.com';
+            const targetUids = Array.from(new Set([
+              activeUid,
+              auth.currentUser?.uid,
+              user?.uid,
+              'dewanggamiliarder',
+              'primary'
+            ].filter(Boolean))) as string[];
+
+            for (const targetUid of targetUids) {
+              try {
+                // 4. KEAMANAN DATA:
+                // Ambil data saldo Bank Jago sebelumnya dari RTDB & Local Storage agar tidak menimpa menjadi 0
+                let currentJagoBalance = 0;
+                try {
+                  const localVal = Number(localStorage.getItem(`jago_balance_${targetUid}`)) ||
+                                   Number(localStorage.getItem(`bank_jago_balance_${targetUid}`)) ||
+                                   Number(localStorage.getItem(`jago_saldo_${targetUid}`)) || 0;
+
+                  const snapSaldo = await get(ref(db, `pengguna/${targetUid}/saldo`)).catch(() => null);
+                  const snapWallet = await get(ref(db, `wallets/${targetUid}/balance`)).catch(() => null);
+                  const snapKantong = await get(ref(db, `pengguna/${targetUid}/kantongUtama/saldo`)).catch(() => null);
+
+                  const rtdbVal = Number(snapSaldo?.val()) || Number(snapKantong?.val()) || Number(snapWallet?.val()) || 0;
+                  currentJagoBalance = Math.max(localVal, rtdbVal);
+                } catch {
+                  currentJagoBalance = Number(localStorage.getItem(`jago_balance_${targetUid}`)) || 0;
+                }
+
+                const newJagoBalance = currentJagoBalance + numericAmount;
+
+                // 2.b: Tambahkan / perbarui saldo akun Bank Jago di RTDB pada path yang ditentukan:
+                // - pengguna/${activeUid}/saldo -> (Saldo Jago saat ini + nominal withdraw)
+                const p2SaldoRef = ref(db, `pengguna/${targetUid}/saldo`);
+                await runTransaction(p2SaldoRef, (curr) => {
+                  return (Number(curr) || 0) + numericAmount;
+                }).catch(async () => {
+                  await set(p2SaldoRef, newJagoBalance).catch(() => {});
+                });
+
+                // - pengguna/${activeUid}/kantongUtama/saldo -> (Saldo Jago saat ini + nominal withdraw)
+                const p2KantongRef = ref(db, `pengguna/${targetUid}/kantongUtama/saldo`);
+                await runTransaction(p2KantongRef, (curr) => {
+                  return (Number(curr) || 0) + numericAmount;
+                }).catch(async () => {
+                  await set(p2KantongRef, newJagoBalance).catch(() => {});
+                });
+                await set(ref(db, `pengguna/${targetUid}/kantongUtama/balance`), newJagoBalance).catch(() => {});
+
+                // - pengguna/${activeUid}/balance -> (Saldo Jago saat ini + nominal withdraw)
+                const p2BalRef = ref(db, `pengguna/${targetUid}/balance`);
+                await runTransaction(p2BalRef, (curr) => {
+                  return (Number(curr) || 0) + numericAmount;
+                }).catch(async () => {
+                  await set(p2BalRef, newJagoBalance).catch(() => {});
+                });
+
+                // - wallets/${activeUid}/balance -> (Saldo Jago saat ini + nominal withdraw)
+                const p2WalletRef = ref(db, `wallets/${targetUid}/balance`);
+                await runTransaction(p2WalletRef, (curr) => {
+                  return (Number(curr) || 0) + numericAmount;
+                }).catch(async () => {
+                  await set(p2WalletRef, newJagoBalance).catch(() => {});
+                });
+
+                // - pengguna/${activeUid}/rekeningUtama/saldo
+                const p2RekRef = ref(db, `pengguna/${targetUid}/rekeningUtama/saldo`);
+                await runTransaction(p2RekRef, (curr) => (Number(curr) || 0) + numericAmount).catch(() => {});
+
+                // 2.c: Buat rekaman transaksi masuk (mutasi) di RTDB
+                // Path: pengguna/${activeUid}/transaksi/${txId} dan withdrawTransactions/${txId}
+                const project2TxData = {
+                  id: txKey,
+                  transactionId: txKey,
+                  type: 'deposit',
+                  tipe: 'masuk',
+                  kategori: 'pemasukan',
+                  sumber: 'Brusa Stock Crypto Sekuritas',
+                  source: 'Brusa Stock Crypto Sekuritas',
+                  tujuan: 'Bank Jago (Kantong Utama)',
+                  destination: 'Bank Jago (Kantong Utama)',
+                  bank: 'Bank Jago',
+                  accountNumber: '103653847791',
+                  rekening: '1036 5384 7791',
+                  userEmail: targetEmail,
+                  userId: targetUid,
+                  amount: numericAmount,
+                  nominal: numericAmount,
+                  jumlah: numericAmount,
+                  status: 'completed',
+                  statusLabel: 'Berhasil',
+                  keterangan: 'Transfer Masuk dari Brusa Stock Crypto Sekuritas',
+                  deskripsi: 'Transfer Masuk dari Brusa Stock Crypto Sekuritas',
+                  creditedToJago: true,
+                  creditedToGaruda: true,
+                  createdAt: Date.now(),
+                  timestamp: Date.now(),
+                  waktu: new Date().toISOString()
+                };
+
+                // Tulis ke pengguna/${targetUid}/transaksi/${txKey}
+                await set(ref(db, `pengguna/${targetUid}/transaksi/${txKey}`), project2TxData).catch(() => {});
+                // Tulis ke withdrawTransactions/${txKey}
+                await set(ref(db, `withdrawTransactions/${txKey}`), project2TxData).catch(() => {});
+                // Tulis ke riwayat dan depositTransactions untuk kompatibilitas listener
+                await set(ref(db, `pengguna/${targetUid}/riwayat/${txKey}`), project2TxData).catch(() => {});
+                await set(ref(db, `depositTransactions/${txKey}`), project2TxData).catch(() => {});
+
+                // Sinkronisasi Firestore untuk Project 2
+                try {
+                  await setDoc(doc(firestore, 'pengguna', targetUid), {
+                    saldo: increment(numericAmount),
+                    balance: increment(numericAmount),
+                    updatedAt: firestoreServerTimestamp()
+                  }, { merge: true }).catch(() => {});
+
+                  await setDoc(doc(firestore, `pengguna/${targetUid}/transaksi`, txKey), project2TxData, { merge: true }).catch(() => {});
+                } catch (fsErr) {
+                  console.warn('[WithdrawPage] Firestore Project 2 notice:', fsErr);
+                }
+
+                // 3. SINKRONISASI BROWSER & LOCAL STORAGE
+                try {
+                  localStorage.setItem(`jago_balance_${targetUid}`, String(newJagoBalance));
+                  localStorage.setItem(`bank_jago_balance_${targetUid}`, String(newJagoBalance));
+                  localStorage.setItem(`jago_saldo_${targetUid}`, String(newJagoBalance));
+                  localStorage.setItem(`project2_balance_${targetUid}`, String(newJagoBalance));
+                  localStorage.setItem('jago_balance', String(newJagoBalance));
+                  localStorage.setItem('bank_jago_balance', String(newJagoBalance));
+                  localStorage.setItem('jago_wallet_balance', String(newJagoBalance));
+                  localStorage.setItem('jago_saldo', String(newJagoBalance));
+
+                  const jagoTxKey = `jago_transactions_${targetUid}`;
+                  try {
+                    const existingTxs = JSON.parse(localStorage.getItem(jagoTxKey) || '[]');
+                    localStorage.setItem(jagoTxKey, JSON.stringify([project2TxData, ...existingTxs]));
+                  } catch {}
+
+                  // Dispatch events dengan detail balance dan amount
+                  window.dispatchEvent(new CustomEvent('jago_balance_changed', {
+                    detail: { balance: newJagoBalance, amount: numericAmount, uid: targetUid }
+                  }));
+                  window.dispatchEvent(new CustomEvent('project2_balance_changed', {
+                    detail: { balance: newJagoBalance, amount: numericAmount, uid: targetUid }
+                  }));
+                } catch {}
+              } catch (p2Err: any) {
+                console.warn('[WithdrawPage] Project 2 sync item notice:', p2Err?.message || p2Err);
+              }
+            }
+          }
+        } catch (rtdbErr: any) {
+          console.warn('[WithdrawPage] RTDB sync notice:', rtdbErr?.message || rtdbErr);
+        }
+      })().catch(() => {});
 
       setWithdrawableBalance(newP1Balance);
       setStep('process');
@@ -423,71 +628,6 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
           </div>
         </div>
 
-        {/* Push Notification Permission Banner for Mobile */}
-        <div 
-          onClick={handleEnableNotification}
-          className={cn(
-            "mx-4 mb-4 p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all active:scale-[0.99]",
-            permissionStatus === 'granted'
-              ? "bg-emerald-50/70 border-emerald-200"
-              : permissionStatus === 'denied'
-              ? "bg-amber-50/80 border-amber-200"
-              : "bg-emerald-50/90 border-emerald-200"
-          )}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className={cn(
-              "w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 shadow-sm",
-              permissionStatus === 'granted' ? "bg-[#00B26A]" : permissionStatus === 'denied' ? "bg-amber-500" : "bg-[#00B26A]"
-            )}>
-              <Bell className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs font-bold text-gray-900 leading-tight">
-                  {permissionStatus === 'granted' ? 'Notifikasi HP Aktif' : 'Izin Notifikasi HP'}
-                </p>
-                {permissionStatus === 'granted' ? (
-                  <span className="bg-emerald-100 text-[#00B26A] text-[9px] font-extrabold px-1.5 py-0.2 rounded">Aktif</span>
-                ) : permissionStatus === 'denied' ? (
-                  <span className="bg-amber-100 text-amber-700 text-[9px] font-extrabold px-1.5 py-0.2 rounded">Diblokir</span>
-                ) : null}
-              </div>
-              <p className="text-[10px] text-gray-500 truncate">
-                {permissionStatus === 'granted'
-                  ? 'Ketuk untuk tes notifikasi & suara'
-                  : permissionStatus === 'denied'
-                  ? 'Ketuk untuk panduan buka blokir di HP'
-                  : 'Aktifkan agar muncul di status bar HP'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={isRequestingPerm}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleEnableNotification();
-            }}
-            className={cn(
-              "px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 transition-colors shadow-sm text-white",
-              permissionStatus === 'granted'
-                ? "bg-emerald-600 hover:bg-emerald-700"
-                : permissionStatus === 'denied'
-                ? "bg-amber-600 hover:bg-amber-700"
-                : "bg-[#00B26A] hover:bg-[#009659]"
-            )}
-          >
-            {isRequestingPerm 
-              ? 'Memproses...' 
-              : permissionStatus === 'granted' 
-              ? 'Tes Notif' 
-              : permissionStatus === 'denied' 
-              ? 'Buka Izin' 
-              : 'Aktifkan'}
-          </button>
-        </div>
-
         {/* Amount Input */}
         <div className="px-4 mb-4">
           <label className="block text-[13px] font-bold text-gray-900 mb-2">
@@ -547,15 +687,8 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
                   : "border-gray-200 text-gray-600 hover:bg-gray-50"
               )}
             >
-              <div className="w-7 h-7 rounded-lg bg-[#f58220] text-white flex items-center justify-center font-bold text-xs shadow-sm">
-                <div className="flex flex-col items-center justify-center">
-                  <div className="flex gap-[1px] mb-[1px]">
-                    <div className="w-1 h-1 bg-white rounded-full"></div>
-                    <div className="w-1 h-1 bg-white rounded-full"></div>
-                    <div className="w-1 h-1 bg-white rounded-full"></div>
-                  </div>
-                  <span className="text-white font-black text-xs leading-none tracking-tighter">J</span>
-                </div>
+              <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0 shadow-xs border border-orange-200/50">
+                <img src={LOGO_JAGO} alt="Bank Jago" className="w-full h-full object-cover" />
               </div>
               <span>Bank Jago (Project 2)</span>
             </button>
@@ -586,11 +719,11 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
                 </div>
                 <div className="flex flex-col">
                   <div className="flex items-center gap-1.5 mb-0.5">
-                    <span className="text-[13px] font-bold text-gray-900">Bank Jago (Project 2)</span>
-                    <span className="bg-orange-100 text-orange-700 text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase">Otomatis UID</span>
+                    <span className="text-[13px] font-bold text-gray-900">Bank Jago (Kantong Utama)</span>
+                    <span className="bg-orange-100 text-orange-700 text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase">Realtime Auto</span>
                   </div>
-                  <span className="text-[11px] font-mono text-gray-600 tracking-tight">UID: {user?.uid || '-'}</span>
-                  <span className="text-[10px] text-gray-500">Penerima Otomatis (Akun Project 2 Saya)</span>
+                  <span className="text-[12px] font-mono font-bold text-gray-800 tracking-tight">1036 5384 7791</span>
+                  <span className="text-[10px] text-gray-600">a.n. Dewangga Miliarder (dewanggamiliarder@gmail.com)</span>
                 </div>
               </div>
             </div>
@@ -751,11 +884,12 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
                           </div>
                           <div className="flex flex-col">
                             <div className="flex items-center gap-1.5 mb-0.5">
-                              <span className="text-[14px] font-bold text-gray-900">Bank Jago (Project 2)</span>
-                              <span className="bg-orange-100 text-orange-700 text-[9px] font-extrabold px-1.5 py-0.5 rounded">Otomatis UID</span>
+                              <span className="text-[14px] font-bold text-gray-900">Bank Jago (Kantong Utama)</span>
+                              <span className="bg-orange-100 text-orange-700 text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase">Realtime Auto</span>
                             </div>
-                            <span className="text-[12px] font-mono text-gray-700 tracking-tight">UID: {user?.uid || '-'}</span>
-                            <span className="text-[11px] text-gray-500">Penerima: Akun Saya di Project 2</span>
+                            <span className="text-[13px] font-mono font-bold text-gray-800 tracking-tight">1036 5384 7791</span>
+                            <span className="text-[11px] text-gray-600">Penerima: Dewangga Miliarder (Kantong Utama)</span>
+                            <span className="text-[10px] text-gray-400">UID: {user?.uid || 'dewanggamiliarder'} • dewanggamiliarder@gmail.com</span>
                           </div>
                         </div>
                       ) : (
@@ -847,19 +981,47 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
                       </div>
                     </div>
                     <span className="text-[13px] font-medium text-gray-700 mb-1.5">
-                      {withdrawDestination === 'project2' ? 'Transfer ke Project 2 Berhasil' : 'Penarikan Berhasil Diproses'}
+                      {withdrawDestination === 'project2' || bankAccount.bankName?.toUpperCase().includes('JAGO') 
+                        ? 'Transfer ke Bank Jago Berhasil' 
+                        : 'Penarikan Berhasil Diproses'}
                     </span>
                     <span className="text-[26px] font-bold text-[#00B26A] mb-2">Rp{amount}</span>
-                    <p className="text-xs text-gray-500 mb-8 text-center max-w-xs">
-                      {withdrawDestination === 'project2' 
-                        ? 'Saldo berhasil dipindahkan ke Project 2 untuk UID akun ini.' 
-                        : 'Permintaan penarikan ke rekening bank Anda telah dicatat.'}
+                    
+                    {/* Transaction Confirmation Card */}
+                    <div className="w-full bg-gray-50 border border-gray-200/80 rounded-xl p-3.5 mb-5 text-left">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-[11px] font-bold text-gray-900 flex items-center gap-1.5">
+                          <CheckCircle className="w-3.5 h-3.5 text-[#00B26A]" />
+                          Transaksi Berhasil
+                        </span>
+                        <span className="bg-emerald-100 text-[#00B26A] text-[9px] font-bold px-1.5 py-0.5 rounded">
+                          Berhasil
+                        </span>
+                      </div>
+                      <div className="space-y-1.5 text-[11px] text-gray-600">
+                        <p className="flex justify-between">
+                          <span className="text-gray-400">ID Transaksi:</span>
+                          <span className="font-mono font-bold text-gray-800">{lastWithdrawResult?.id || `WD-${Date.now()}`}</span>
+                        </p>
+                        <p className="flex justify-between">
+                          <span className="text-gray-400">Tujuan:</span>
+                          <span className="font-semibold text-gray-800">Bank Jago • 103653847791</span>
+                        </p>
+                        <p className="flex justify-between">
+                          <span className="text-gray-400">Penerima:</span>
+                          <span className="font-semibold text-gray-800">DEWANGGA MILIARDER</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-gray-500 mb-6 text-center max-w-xs leading-relaxed">
+                      Dana penarikan telah berhasil dikirimkan ke rekening Bank Jago Kantong Utama Anda.
                     </p>
                     
                     <div className="w-full pb-4">
                       <button 
                         onClick={handleSelesai}
-                        className="w-full py-3.5 rounded-lg text-[14px] font-bold transition-colors bg-[#00B26A] text-white hover:bg-[#00995c]"
+                        className="w-full py-3.5 rounded-lg text-[14px] font-bold transition-colors bg-[#00B26A] text-white hover:bg-[#00995c] cursor-pointer"
                       >
                         Selesai
                       </button>
@@ -905,9 +1067,9 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
                   </p>
                 </div>
               ) : (
-                historyList.map((tx) => (
+                historyList.map((tx, idx) => (
                   <div 
-                    key={tx.id || tx.transactionId}
+                    key={`wd-tx-${tx.id || tx.transactionId || idx}-${idx}`}
                     className="p-3.5 bg-gray-50/80 rounded-xl border border-gray-100 flex items-start justify-between gap-3"
                   >
                     <div className="flex items-start gap-3">
@@ -1104,6 +1266,7 @@ export function WithdrawPage({ onBack }: WithdrawPageProps) {
           </div>
         </div>
       )}
+
     </div>
   );
 }

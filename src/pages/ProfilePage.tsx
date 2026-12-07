@@ -111,7 +111,8 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
     };
   }, [activeUid]);
 
-  // QR Deposit Modal state
+  // Deposit Page state
+  const [showDepositPage, setShowDepositPage] = useState(false);
   const [showDepositLockedModal, setShowDepositLockedModal] = useState(false);
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [depositAmount, setDepositAmount] = useState<number>(500000);
@@ -417,7 +418,7 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
   };
 
   const handleDeposit = () => {
-    setShowDepositLockedModal(true);
+    setShowDepositPage(true);
   };
 
   const handleCreateDepositQR = async () => {
@@ -537,6 +538,15 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
       onClose();
     }
   };
+
+  if (showDepositPage) {
+    return (
+      <DepositPage 
+        onBack={() => setShowDepositPage(false)} 
+        onSuccess={() => setShowDepositPage(false)} 
+      />
+    );
+  }
 
   if (showWithdraw) {
     return <WithdrawPage onBack={() => setShowWithdraw(false)} />;
@@ -665,13 +675,11 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
                 >
                   <div className="w-10 h-10 rounded-full bg-emerald-50/80 text-[#00B26A] flex items-center justify-center border border-emerald-100/50 group-active:scale-95 transition-transform relative">
                     <ArrowUpCircle className="w-5 h-5" strokeWidth={1.75} />
-                    <div className="absolute -top-1 -right-1 w-4 h-4 bg-amber-500 text-white rounded-full flex items-center justify-center shadow-xs">
-                      <Lock className="w-2.5 h-2.5" />
-                    </div>
+                    
                   </div>
                   <span className="text-xs font-semibold text-gray-800 flex items-center gap-1">
                     Deposit
-                    <span className="text-[9px] bg-amber-100 text-amber-800 font-bold px-1 py-0.2 rounded">Kunci</span>
+                    
                   </span>
                 </button>
 
@@ -951,13 +959,13 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
                   </div>
                   <div>
                     <p className="text-sm font-bold text-gray-900">
-                      {(username.toLowerCase() === 'dewanggamiliarder' || username.toLowerCase() === 'brusasekuritas' || username.toLowerCase() === 'bursasekuritas' || user?.email?.startsWith('dewanggamiliarder')) ? '12 Juta' : '0'}
+                      {(username.toLowerCase() === 'dewanggamiliarder' || username.toLowerCase() === 'brusasekuritas' || username.toLowerCase() === 'bursasekuritas' || user?.email?.startsWith('dewanggamiliarder')) ? '23 Juta' : '0'}
                     </p>
                     <p className="text-[11px] text-gray-500">Followers</p>
                   </div>
                   <div>
                     <p className="text-sm font-bold text-gray-900">
-                      {(username.toLowerCase() === 'dewanggamiliarder' || username.toLowerCase() === 'brusasekuritas' || username.toLowerCase() === 'bursasekuritas' || user?.email?.startsWith('dewanggamiliarder')) ? '500 Ribu' : '0'}
+                      {(username.toLowerCase() === 'dewanggamiliarder' || username.toLowerCase() === 'brusasekuritas' || username.toLowerCase() === 'bursasekuritas' || user?.email?.startsWith('dewanggamiliarder')) ? '500' : '0'}
                     </p>
                     <p className="text-[11px] text-gray-500">Following</p>
                   </div>

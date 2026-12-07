@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   TrendingUp, TrendingDown, Maximize2, Minimize2, BarChart2, 
-  LineChart as LineChartIcon, Activity, Layers, SlidersHorizontal,
-  ChevronDown, Search, Sparkles, RefreshCw, Check, Info, ArrowUpRight,
-  ArrowDownRight, Compass, ShieldAlert, Zap
+  LineChart as LineChartIcon, Activity, ChevronDown, Search, RefreshCw, Check, ArrowUpRight, Play, Pause, ZoomIn, ZoomOut
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { AssetLogo } from './AssetLogo';
-import { getAssetName } from '../lib/assetsData';
 
 export interface TVCandle {
   time: string;
@@ -19,7 +16,6 @@ export interface TVCandle {
   volume: number;
   ma5?: number;
   ma20?: number;
-  rsi?: number;
 }
 
 export interface PopularAsset {
@@ -32,23 +28,19 @@ export interface PopularAsset {
   high24h: number;
   low24h: number;
   vol24h: string;
+  openPrice: number;
 }
 
 export const POPULAR_TRADINGVIEW_ASSETS: PopularAsset[] = [
-  { symbol: 'BBCA', name: 'Bank Central Asia Tbk', category: 'IDX', basePrice: 10450, currency: 'IDR', prevClose: 10325, high24h: 10500, low24h: 10300, vol24h: '48.2M Lot' },
-  { symbol: 'BBRI', name: 'Bank Rakyat Indonesia Tbk', category: 'IDX', basePrice: 3120, currency: 'IDR', prevClose: 3090, high24h: 3160, low24h: 3070, vol24h: '92.5M Lot' },
-  { symbol: 'BMRI', name: 'Bank Mandiri (Persero) Tbk', category: 'IDX', basePrice: 4030, currency: 'IDR', prevClose: 4020, high24h: 4070, low24h: 3990, vol24h: '65.1M Lot' },
-  { symbol: 'BUMI', name: 'Bumi Resources Tbk', category: 'IDX', basePrice: 177, currency: 'IDR', prevClose: 180, high24h: 182, low24h: 174, vol24h: '840.5M Lot' },
-  { symbol: 'CUAN', name: 'Petrindo Jaya Kreasi Tbk', category: 'IDX', basePrice: 885, currency: 'IDR', prevClose: 910, high24h: 920, low24h: 870, vol24h: '124.0M Lot' },
-  { symbol: 'DSSA', name: 'Dian Swastatika Sentosa Tbk', category: 'IDX', basePrice: 1090, currency: 'IDR', prevClose: 1055, high24h: 1115, low24h: 1040, vol24h: '38.4M Lot' },
-  { symbol: 'PTRO', name: 'Petrosea Tbk', category: 'IDX', basePrice: 5300, currency: 'IDR', prevClose: 5300, high24h: 5450, low24h: 5250, vol24h: '18.9M Lot' },
-  { symbol: 'BREN', name: 'Barito Renewables Energy Tbk', category: 'IDX', basePrice: 3570, currency: 'IDR', prevClose: 3480, high24h: 3620, low24h: 3450, vol24h: '42.8M Lot' },
-  { symbol: 'TLKM', name: 'Telkom Indonesia Tbk', category: 'IDX', basePrice: 2850, currency: 'IDR', prevClose: 2820, high24h: 2880, low24h: 2810, vol24h: '56.3M Lot' },
-  { symbol: 'ASII', name: 'Astra International Tbk', category: 'IDX', basePrice: 4780, currency: 'IDR', prevClose: 4740, high24h: 4830, low24h: 4710, vol24h: '28.1M Lot' },
-  { symbol: 'BTCUSDT', name: 'Bitcoin (BTC / USD)', category: 'CRYPTO', basePrice: 65025.50, currency: 'USD', prevClose: 63800.00, high24h: 65850.00, low24h: 63400.00, vol24h: '$28.4B' },
-  { symbol: 'ETHUSDT', name: 'Ethereum (ETH / USD)', category: 'CRYPTO', basePrice: 1912.40, currency: 'USD', prevClose: 1880.00, high24h: 1945.00, low24h: 1870.00, vol24h: '$14.2B' },
-  { symbol: 'GOLD', name: 'Gold / Emas Spot (XAU/USD)', category: 'COMMODITY', basePrice: 2654.80, currency: 'USD', prevClose: 2642.00, high24h: 2662.50, low24h: 2638.00, vol24h: '$35.1B' },
-  { symbol: 'IHSG', name: 'Indeks Harga Saham Gabungan', category: 'INDEX', basePrice: 6121.70, currency: 'IDR', prevClose: 6147.86, high24h: 6150.55, low24h: 6013.08, vol24h: '383.3M Lot' }
+  { symbol: 'XAUUSDT', name: 'Gold Spot (XAU/USD)', category: 'COMMODITY', basePrice: 4136.68, currency: 'USD', prevClose: 4138.19, high24h: 4144.12, low24h: 4135.37, vol24h: '975.53M', openPrice: 4138.98 },
+  { symbol: 'BBCA', name: 'Bank Central Asia Tbk', category: 'IDX', basePrice: 10350, currency: 'IDR', prevClose: 10275, high24h: 10450, low24h: 10250, vol24h: '48.2M Lot', openPrice: 10300 },
+  { symbol: 'BBRI', name: 'Bank Rakyat Indonesia Tbk', category: 'IDX', basePrice: 4620, currency: 'IDR', prevClose: 4580, high24h: 4670, low24h: 4560, vol24h: '92.5M Lot', openPrice: 4600 },
+  { symbol: 'BMRI', name: 'Bank Mandiri (Persero) Tbk', category: 'IDX', basePrice: 6550, currency: 'IDR', prevClose: 6500, high24h: 6600, low24h: 6475, vol24h: '65.1M Lot', openPrice: 6525 },
+  { symbol: 'BUMI', name: 'Bumi Resources Tbk', category: 'IDX', basePrice: 190, currency: 'IDR', prevClose: 188, high24h: 195, low24h: 185, vol24h: '840.5M Lot', openPrice: 189 },
+  { symbol: 'CUAN', name: 'Petrindo Jaya Kreasi Tbk', category: 'IDX', basePrice: 9450, currency: 'IDR', prevClose: 9350, high24h: 9600, low24h: 9300, vol24h: '124.0M Lot', openPrice: 9400 },
+  { symbol: 'BTCUSDT', name: 'Bitcoin (BTC / USD)', category: 'CRYPTO', basePrice: 65025.50, currency: 'USD', prevClose: 63800.00, high24h: 65850.00, low24h: 63400.00, vol24h: '$28.4B', openPrice: 64100.00 },
+  { symbol: 'ETHUSDT', name: 'Ethereum (ETH / USD)', category: 'CRYPTO', basePrice: 1912.40, currency: 'USD', prevClose: 1880.00, high24h: 1945.00, low24h: 1870.00, vol24h: '$14.2B', openPrice: 1890.00 },
+  { symbol: 'IHSG', name: 'Indeks Harga Saham Gabungan', category: 'INDEX', basePrice: 7280.50, currency: 'IDR', prevClose: 7250.10, high24h: 7310.20, low24h: 7240.00, vol24h: '383.3M Lot', openPrice: 7260.00 }
 ];
 
 interface TradingViewInteractiveChartProps {
@@ -58,17 +50,17 @@ interface TradingViewInteractiveChartProps {
 }
 
 export function TradingViewInteractiveChart({
-  initialSymbol = 'BBCA',
+  initialSymbol = 'XAUUSDT',
   onNavigateBuy,
   className
 }: TradingViewInteractiveChartProps) {
   const [selectedSymbol, setSelectedSymbol] = useState<string>(initialSymbol);
   const [chartType, setChartType] = useState<'candles' | 'area' | 'line'>('candles');
-  const [timeframe, setTimeframe] = useState<'1m' | '5m' | '15m' | '1H' | '1D' | '1W'>('15m');
+  const [timeframe, setTimeframe] = useState<'1m' | '5m' | '15m' | '30m' | '1H' | '4H' | '1D' | '1W' | '1M'>('5m');
   const [showMA, setShowMA] = useState(true);
-  const [showRSI, setShowRSI] = useState(false);
   const [showVolume, setShowVolume] = useState(true);
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState<number>(1); // 1 = normal, >1 = zoomed in
   const [hoveredCandle, setHoveredCandle] = useState<TVCandle | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
@@ -88,49 +80,55 @@ export function TradingViewInteractiveChart({
 
   // Real-time micro tick simulation
   useEffect(() => {
+    if (isPaused) return;
     const timer = setInterval(() => {
-      const deltaPct = (Math.random() - 0.49) * 0.003;
+      const deltaPct = (Math.random() - 0.49) * 0.002;
       setLivePrice(prev => {
         const next = prev * (1 + deltaPct);
         const rounded = activeAsset.currency === 'IDR' ? Math.round(next) : parseFloat(next.toFixed(2));
         if (rounded !== prev) {
-          setLiveTickColor(rounded > prev ? '#00B26A' : '#E11D48');
-          setTimeout(() => setLiveTickColor(null), 600);
+          setLiveTickColor(rounded > prev ? '#22C55E' : '#EF4444');
+          setTimeout(() => setLiveTickColor(null), 500);
         }
         return rounded;
       });
-    }, 2800);
+    }, 2500);
 
     return () => clearInterval(timer);
-  }, [activeAsset]);
+  }, [activeAsset, isPaused]);
 
   // Generate realistic candles for the chosen asset and timeframe
   const candles = useMemo(() => {
     const base = activeAsset.basePrice;
     const isIdr = activeAsset.currency === 'IDR';
-    const count = 38;
+    const count = Math.max(20, Math.floor(45 / zoomLevel));
     const pts: TVCandle[] = [];
-    let current = base * 0.975;
+    let current = activeAsset.openPrice || base * 0.98;
 
     const now = Date.now();
-    const stepMin = timeframe === '1m' ? 1 : timeframe === '5m' ? 5 : timeframe === '15m' ? 15 : timeframe === '1H' ? 60 : 1440;
+    const stepMin = timeframe === '1m' ? 1 : 
+                    timeframe === '5m' ? 5 : 
+                    timeframe === '15m' ? 15 : 
+                    timeframe === '30m' ? 30 : 
+                    timeframe === '1H' ? 60 : 
+                    timeframe === '4H' ? 240 : 1440;
 
     for (let i = 0; i < count; i++) {
       const ptTime = new Date(now - (count - 1 - i) * stepMin * 60 * 1000);
       const timeStr = ptTime.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
       
-      const changeRatio = (Math.sin(i * 0.4) * 0.008) + ((Math.random() - 0.48) * 0.012);
+      const changeRatio = (Math.sin(i * 0.35) * 0.006) + ((Math.random() - 0.48) * 0.01);
       const open = isIdr ? Math.round(current) : parseFloat(current.toFixed(2));
       let close = isIdr ? Math.round(current * (1 + changeRatio)) : parseFloat((current * (1 + changeRatio)).toFixed(2));
       if (i === count - 1) {
         close = livePrice;
       }
 
-      const spread = Math.abs(close - open) * 0.4 + (base * 0.003);
-      const high = isIdr ? Math.round(Math.max(open, close) + spread * (0.8 + Math.random() * 0.5)) : parseFloat((Math.max(open, close) + spread * 0.8).toFixed(2));
-      const low = isIdr ? Math.round(Math.min(open, close) - spread * (0.8 + Math.random() * 0.5)) : parseFloat((Math.min(open, close) - spread * 0.8).toFixed(2));
+      const spread = Math.abs(close - open) * 0.45 + (base * 0.002);
+      const high = isIdr ? Math.round(Math.max(open, close) + spread * (0.7 + Math.random() * 0.4)) : parseFloat((Math.max(open, close) + spread * 0.75).toFixed(2));
+      const low = isIdr ? Math.round(Math.min(open, close) - spread * (0.7 + Math.random() * 0.4)) : parseFloat((Math.min(open, close) - spread * 0.75).toFixed(2));
 
-      const vol = Math.floor(Math.random() * 150000 + 25000);
+      const vol = Math.floor(Math.random() * 250000000 + 45000000);
 
       current = close;
 
@@ -155,20 +153,18 @@ export function TradingViewInteractiveChart({
         const sum20 = pts.slice(i - 19, i + 1).reduce((acc, c) => acc + c.close, 0);
         pts[i].ma20 = sum20 / 20;
       }
-      // Simple RSI approximation
-      pts[i].rsi = Math.min(85, Math.max(25, 50 + Math.sin(i * 0.6) * 22 + (Math.random() * 6 - 3)));
     }
 
     return pts;
-  }, [activeAsset, timeframe, livePrice]);
+  }, [activeAsset, timeframe, livePrice, zoomLevel]);
 
-  // Chart canvas geometry
-  const chartWidth = 360;
-  const chartHeight = isExpanded ? 240 : 160;
-  const paddingLeft = 8;
-  const paddingRight = 46;
+  // Chart canvas geometry - Proportional for mobile portrait (TradingView style dark chart)
+  const chartWidth = 390;
+  const chartHeight = 310;
+  const paddingLeft = 6;
+  const paddingRight = 56; // Room for price scale on right
   const paddingTop = 12;
-  const paddingBottom = showVolume ? 32 : 16;
+  const paddingBottom = showVolume ? 42 : 22;
 
   const innerW = chartWidth - paddingLeft - paddingRight;
   const innerH = chartHeight - paddingTop - paddingBottom;
@@ -180,7 +176,7 @@ export function TradingViewInteractiveChart({
       if (c.low < min) min = c.low;
       if (c.high > max) max = c.high;
     });
-    const pad = (max - min) * 0.08 || min * 0.02 || 1;
+    const pad = (max - min) * 0.06 || min * 0.01 || 1;
     return {
       minVal: Math.max(0, min - pad),
       maxVal: max + pad
@@ -198,7 +194,7 @@ export function TradingViewInteractiveChart({
     return paddingLeft + (idx / (candles.length - 1)) * innerW;
   };
 
-  const candleW = Math.max(3.5, Math.min(7.5, (innerW / candles.length) * 0.72));
+  const candleW = Math.max(2.5, Math.min(6.5, (innerW / candles.length) * 0.72));
 
   // Diff calculations
   const change = livePrice - activeAsset.prevClose;
@@ -206,7 +202,16 @@ export function TradingViewInteractiveChart({
   const isUp = change >= 0;
 
   // Active cursor display
-  const activePt = hoveredCandle || candles[candles.length - 1];
+  const activePt = hoveredCandle || candles[candles.length - 1] || {
+    time: '06:25',
+    open: activeAsset.openPrice,
+    high: activeAsset.high24h,
+    low: activeAsset.low24h,
+    close: livePrice,
+    volume: 503890000
+  };
+
+  const currentPriceY = getY(livePrice);
 
   const filteredPopularList = useMemo(() => {
     if (!searchFilter.trim()) return POPULAR_TRADINGVIEW_ASSETS;
@@ -216,7 +221,6 @@ export function TradingViewInteractiveChart({
     );
   }, [searchFilter]);
 
-  // SVG pointer interaction
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -237,60 +241,50 @@ export function TradingViewInteractiveChart({
   };
 
   return (
-    <div className={cn("bg-white border-b border-gray-100 select-none font-sans", className)}>
-      {/* 1. TRADINGVIEW TOP BAR: ASSET DROPDOWN SELECTOR & TICKER BADGES */}
-      <div className="p-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2 bg-[#FAFAFA]/70">
+    <div className={cn("bg-[#131722] text-[#d1d4dc] select-none font-sans w-full border-b border-[#2a2e39]", className)}>
+      
+      {/* =================================================== */}
+      {/* 2. HEADER ASSET & LIVE PRICING (Binance / TradingView style) */}
+      {/* =================================================== */}
+      <div className="px-3 py-2 border-b border-[#2a2e39] flex items-center justify-between bg-[#1e222d]">
         <div className="flex items-center gap-2 relative">
-          {/* Logo */}
-          <div className="w-8 h-8 rounded-full overflow-hidden shadow-2xs border border-gray-100 flex items-center justify-center shrink-0">
-            <AssetLogo symbol={activeAsset.symbol} size="sm" />
+          <div className="w-7 h-7 rounded-full overflow-hidden border border-[#2a2e39] flex items-center justify-center shrink-0 bg-[#2a2e39]">
+            <AssetLogo symbol={selectedSymbol} size="sm" />
           </div>
 
-          {/* Asset Dropdown Trigger */}
           <div className="relative">
             <button
               onClick={() => setDropdownOpen(!dropdownOpen)}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-gray-200/60 active:scale-95 transition-all cursor-pointer group text-left"
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-[#2a2e39] transition-all cursor-pointer text-left"
             >
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-extrabold text-gray-900 text-sm tracking-tight group-hover:text-[#00B26A] transition-colors">
-                    {activeAsset.symbol}
-                  </span>
-                  <span className={cn(
-                    "text-[9px] font-black px-1.5 py-0.2 rounded uppercase",
-                    activeAsset.category === 'IDX' ? "bg-emerald-100 text-emerald-800" :
-                    activeAsset.category === 'CRYPTO' ? "bg-orange-100 text-orange-800" :
-                    "bg-blue-100 text-blue-800"
-                  )}>
-                    {activeAsset.category}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-gray-400 group-hover:text-gray-700 transition-transform" />
-                </div>
-                <div className="text-[10.5px] text-gray-500 font-medium truncate max-w-[140px]">
-                  {activeAsset.name}
-                </div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-white text-sm tracking-wide">
+                  {selectedSymbol}
+                </span>
+                <span className="text-[10px] text-[#868993] font-medium">5m</span>
+                <span className="text-[10px] text-[#868993] font-medium">Binance</span>
+                <ChevronDown className="w-3.5 h-3.5 text-[#868993]" />
               </div>
             </button>
 
-            {/* ASSET SELECTOR POPUP MODAL */}
+            {/* ASSET SELECTOR MODAL */}
             {dropdownOpen && (
-              <div className="absolute left-0 top-11 w-72 bg-white rounded-2xl shadow-2xl border border-gray-100 z-50 p-2 animate-in fade-in zoom-in-95 duration-150">
-                <div className="p-1.5 mb-1.5 bg-gray-50 rounded-xl flex items-center gap-2 border border-gray-200/60">
-                  <Search className="w-3.5 h-3.5 text-gray-400" />
+              <div className="absolute left-0 top-10 w-72 bg-[#1e222d] rounded-xl shadow-2xl border border-[#2a2e39] z-50 p-2">
+                <div className="p-1.5 mb-1.5 bg-[#131722] rounded-lg flex items-center gap-2 border border-[#2a2e39]">
+                  <Search className="w-3.5 h-3.5 text-[#868993]" />
                   <input
                     type="text"
                     value={searchFilter}
                     onChange={(e) => setSearchFilter(e.target.value)}
-                    placeholder="Cari BBCA, BMRI, BTC, BUMI..."
-                    className="w-full bg-transparent text-xs text-gray-900 focus:outline-none placeholder:text-gray-400"
+                    placeholder="Cari XAUUSDT, BBCA, BTC..."
+                    className="w-full bg-transparent text-xs text-white focus:outline-none placeholder:text-[#868993]"
                     autoFocus
                   />
                 </div>
 
-                <div className="max-h-60 overflow-y-auto no-scrollbar space-y-1">
+                <div className="max-h-60 overflow-y-auto space-y-1">
                   {filteredPopularList.map((item) => {
-                    const isSelected = item.symbol === activeAsset.symbol;
+                    const isSelected = item.symbol === selectedSymbol;
                     return (
                       <div
                         key={item.symbol}
@@ -300,31 +294,22 @@ export function TradingViewInteractiveChart({
                           setSearchFilter('');
                         }}
                         className={cn(
-                          "flex items-center justify-between p-2 rounded-xl transition-colors cursor-pointer",
-                          isSelected ? "bg-emerald-50 text-[#00AA5B] font-bold" : "hover:bg-gray-50 text-gray-800"
+                          "flex items-center justify-between p-2 rounded-lg transition-colors cursor-pointer text-xs",
+                          isSelected ? "bg-[#2a2e39] text-[#22C55E] font-bold" : "hover:bg-[#2a2e39]/60 text-[#d1d4dc]"
                         )}
                       >
                         <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full overflow-hidden shrink-0 border border-gray-100">
+                          <div className="w-5 h-5 rounded-full overflow-hidden shrink-0 bg-[#131722]">
                             <AssetLogo symbol={item.symbol} size="sm" />
                           </div>
                           <div>
-                            <div className="text-xs font-bold flex items-center gap-1">
-                              <span>{item.symbol}</span>
-                              <span className="text-[9px] text-gray-400 font-normal">({item.category})</span>
-                            </div>
-                            <div className="text-[10px] text-gray-500 truncate max-w-[130px]">
-                              {item.name}
-                            </div>
+                            <div className="font-bold text-white">{item.symbol}</div>
+                            <div className="text-[10px] text-[#868993]">{item.name}</div>
                           </div>
                         </div>
-
                         <div className="text-right">
-                          <div className="text-xs font-bold text-gray-900">
-                            {item.currency === 'IDR' ? `Rp ${item.basePrice.toLocaleString('id-ID')}` : `$${item.basePrice.toLocaleString('en-US')}`}
-                          </div>
-                          <div className="text-[9px] text-gray-400">
-                            Vol: {item.vol24h}
+                          <div className="font-mono font-bold text-white">
+                            {item.currency === 'IDR' ? `Rp ${item.basePrice.toLocaleString('id-ID')}` : `$${item.basePrice.toLocaleString()}`}
                           </div>
                         </div>
                       </div>
@@ -336,35 +321,53 @@ export function TradingViewInteractiveChart({
           </div>
         </div>
 
-        {/* Live Quotes Price Display with Tick Animation */}
+        {/* Right Header Price & Change */}
         <div className="flex items-baseline gap-2">
           <span 
             className={cn(
-              "text-lg font-black tracking-tight transition-colors duration-300 font-mono",
-              liveTickColor ? (liveTickColor === '#00B26A' ? 'text-emerald-600' : 'text-rose-600') : 'text-gray-900'
+              "text-base font-bold font-mono tracking-tight",
+              liveTickColor ? (liveTickColor === '#22C55E' ? 'text-[#22C55E]' : 'text-[#EF4444]') : 'text-white'
             )}
           >
-            {activeAsset.currency === 'IDR' ? `Rp ${livePrice.toLocaleString('id-ID')}` : `$${livePrice.toLocaleString('en-US')}`}
+            {activeAsset.currency === 'IDR' ? `Rp ${livePrice.toLocaleString('id-ID')}` : livePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
-          <span className={cn("text-xs font-bold tracking-tight", isUp ? "text-[#00B26A]" : "text-[#E11D48]")}>
+          <span className={cn("text-xs font-semibold font-mono", isUp ? "text-[#22C55E]" : "text-[#EF4444]")}>
             {isUp ? '+' : ''}{change.toFixed(2)} ({isUp ? '+' : ''}{pctChange.toFixed(2)}%)
           </span>
         </div>
       </div>
 
-      {/* 2. TRADINGVIEW TOOLBAR: TIMEFRAMES + CHART STYLE + INDICATORS */}
-      <div className="px-3 py-1.5 border-b border-gray-100 flex items-center justify-between text-xs overflow-x-auto no-scrollbar gap-2 bg-white">
-        {/* Timeframes */}
-        <div className="flex items-center gap-1">
-          {(['1m', '5m', '15m', '1H', '1D', '1W'] as const).map(tf => (
+      {/* =================================================== */}
+      {/* 3. MARKET INFORMATION BAR */}
+      {/* =================================================== */}
+      <div className="px-3 py-1 bg-[#181c25] border-b border-[#2a2e39] text-[10.5px] font-mono text-[#868993] flex items-center justify-between overflow-x-auto no-scrollbar gap-3">
+        <div className="flex items-center gap-3 shrink-0">
+          <span>Open <strong className="text-[#d1d4dc]">{activeAsset.currency === 'IDR' ? activeAsset.openPrice.toLocaleString('id-ID') : activeAsset.openPrice.toFixed(2)}</strong></span>
+          <span>High <strong className="text-[#22C55E]">{activeAsset.currency === 'IDR' ? activeAsset.high24h.toLocaleString('id-ID') : activeAsset.high24h.toFixed(2)}</strong></span>
+          <span>Low <strong className="text-[#EF4444]">{activeAsset.currency === 'IDR' ? activeAsset.low24h.toLocaleString('id-ID') : activeAsset.low24h.toFixed(2)}</strong></span>
+          <span>Prev <strong className="text-[#d1d4dc]">{activeAsset.currency === 'IDR' ? activeAsset.prevClose.toLocaleString('id-ID') : activeAsset.prevClose.toFixed(2)}</strong></span>
+          <span>Vol <strong className="text-[#d1d4dc]">{activeAsset.vol24h}</strong></span>
+        </div>
+        <div className="flex items-center gap-1.5 text-[#22C55E] shrink-0 font-bold">
+          <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse"></span>
+          <span>LIVE FEED</span>
+        </div>
+      </div>
+
+      {/* =================================================== */}
+      {/* 4. TIMEFRAME BAR (1m, 5m, 15m, 30m, 1H, 4H, 1D, 1W, 1M) */}
+      {/* =================================================== */}
+      <div className="px-3 py-1 border-b border-[#2a2e39] flex items-center justify-between text-xs bg-[#131722]">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {(['1m', '5m', '15m', '30m', '1H', '4H', '1D', '1W', '1M'] as const).map(tf => (
             <button
               key={tf}
               onClick={() => setTimeframe(tf)}
               className={cn(
-                "px-2 py-0.5 rounded text-[11px] font-bold transition-all cursor-pointer",
+                "px-2 py-0.5 rounded text-[11px] font-medium transition-all cursor-pointer font-mono",
                 timeframe === tf
-                  ? "bg-gray-900 text-white shadow-2xs"
-                  : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                  ? "bg-[#2a2e39] text-[#22C55E] font-bold shadow-2xs border border-[#22C55E]/30"
+                  : "text-[#868993] hover:text-white hover:bg-[#1e222d]"
               )}
             >
               {tf}
@@ -372,110 +375,74 @@ export function TradingViewInteractiveChart({
           ))}
         </div>
 
-        {/* Chart Style Switcher */}
-        <div className="flex items-center gap-1 border-l border-gray-200 pl-2">
+        {/* Chart Controls: Zoom, Pause, Type */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
-            onClick={() => setChartType('candles')}
-            title="Candlestick Chart"
-            className={cn(
-              "p-1 rounded text-xs transition-colors cursor-pointer",
-              chartType === 'candles' ? "bg-emerald-50 text-[#00AA5B] font-bold" : "text-gray-400 hover:text-gray-700"
-            )}
+            onClick={() => setZoomLevel(prev => Math.max(0.6, prev - 0.2))}
+            title="Zoom Out"
+            className="p-1 rounded text-[#868993] hover:text-white hover:bg-[#2a2e39] cursor-pointer"
           >
-            🕯️ Candles
+            <ZoomOut className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={() => setChartType('area')}
-            title="Area Gradient Chart"
-            className={cn(
-              "p-1 rounded text-xs transition-colors cursor-pointer",
-              chartType === 'area' ? "bg-emerald-50 text-[#00AA5B] font-bold" : "text-gray-400 hover:text-gray-700"
-            )}
+            onClick={() => setZoomLevel(prev => Math.min(2.2, prev + 0.2))}
+            title="Zoom In"
+            className="p-1 rounded text-[#868993] hover:text-white hover:bg-[#2a2e39] cursor-pointer"
           >
-            🌊 Area
+            <ZoomIn className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={() => setChartType('line')}
-            title="Line Chart"
-            className={cn(
-              "p-1 rounded text-xs transition-colors cursor-pointer",
-              chartType === 'line' ? "bg-emerald-50 text-[#00AA5B] font-bold" : "text-gray-400 hover:text-gray-700"
-            )}
+            onClick={() => setIsPaused(!isPaused)}
+            title={isPaused ? "Resume Live Feed" : "Pause Live Feed"}
+            className={cn("p-1 rounded cursor-pointer", isPaused ? "text-amber-400 bg-amber-400/10" : "text-[#868993] hover:text-white hover:bg-[#2a2e39]")}
           >
-            📈 Line
-          </button>
-        </div>
-
-        {/* Indicators & Fullscreen */}
-        <div className="flex items-center gap-1.5 border-l border-gray-200 pl-2">
-          <button
-            onClick={() => setShowMA(!showMA)}
-            className={cn(
-              "px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer",
-              showMA ? "border-amber-400 text-amber-700 bg-amber-50" : "border-gray-200 text-gray-400"
-            )}
-            title="Toggle Moving Averages (MA5 & MA20)"
-          >
-            MA (5/20)
-          </button>
-          <button
-            onClick={() => setShowRSI(!showRSI)}
-            className={cn(
-              "px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer",
-              showRSI ? "border-purple-400 text-purple-700 bg-purple-50" : "border-gray-200 text-gray-400"
-            )}
-            title="Toggle RSI 14"
-          >
-            RSI
-          </button>
-          <button
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1 text-gray-500 hover:text-black rounded hover:bg-gray-100 transition-colors cursor-pointer"
-            title={isExpanded ? "Perkecil Tampilan" : "Perbesar Grafik"}
-          >
-            {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
 
-      {/* 3. OHLCV LIVE INSPECTION SUB-HEADER */}
-      <div className="px-3 py-1 bg-gray-50/70 border-b border-gray-100 text-[10px] text-gray-600 font-mono flex items-center justify-between overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-2.5">
-          <span className="font-bold text-gray-900">{activePt.time}</span>
-          <span>O: <strong className="text-gray-900">{activePt.open}</strong></span>
-          <span>H: <strong className="text-emerald-600">{activePt.high}</strong></span>
-          <span>L: <strong className="text-rose-600">{activePt.low}</strong></span>
-          <span>C: <strong className="text-gray-900">{activePt.close}</strong></span>
-        </div>
+      {/* =================================================== */}
+      {/* 6. OHLC BAR (Above Candlestick Chart) */}
+      {/* =================================================== */}
+      <div className="px-3 py-1 bg-[#181c25]/80 border-b border-[#2a2e39] text-[10px] text-[#868993] font-mono flex items-center justify-between">
         <div className="flex items-center gap-2">
+          <span className="font-bold text-white">{activePt.time}</span>
+          <span>O <strong className="text-[#d1d4dc]">{activePt.open}</strong></span>
+          <span>H <strong className="text-[#22C55E]">{activePt.high}</strong></span>
+          <span>L <strong className="text-[#EF4444]">{activePt.low}</strong></span>
+          <span>C <strong className="text-white">{activePt.close}</strong></span>
+          <span>Vol <strong className="text-[#d1d4dc]">{(activePt.volume / 1000000).toFixed(2)}M</strong></span>
+        </div>
+        <div>
           {showMA && activePt.ma5 && (
-            <span className="text-amber-600 font-semibold">MA5: {activePt.ma5.toFixed(1)}</span>
+            <span className="text-amber-400 mr-2">MA5: {activePt.ma5.toFixed(1)}</span>
           )}
           {showMA && activePt.ma20 && (
-            <span className="text-blue-600 font-semibold">MA20: {activePt.ma20.toFixed(1)}</span>
+            <span className="text-sky-400">MA20: {activePt.ma20.toFixed(1)}</span>
           )}
         </div>
       </div>
 
-      {/* 4. MAIN INTERACTIVE SVG TRADINGVIEW CANVAS */}
-      <div className="relative w-full px-2 py-1 bg-white">
+      {/* =================================================== */}
+      {/* 7. MAIN CANDLESTICK CHART CONTAINER (Dark Charcoal) */}
+      {/* =================================================== */}
+      <div className="relative w-full bg-[#131722] overflow-hidden">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-          className="w-full overflow-visible touch-none cursor-crosshair"
-          style={{ height: isExpanded ? '250px' : '175px' }}
+          className="w-full touch-none cursor-crosshair"
+          style={{ height: '240px' }}
           onPointerMove={handlePointerMove}
           onPointerLeave={handlePointerLeave}
         >
           <defs>
             <linearGradient id="tvAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isUp ? '#00AA5B' : '#E11D48'} stopOpacity="0.22" />
-              <stop offset="60%" stopColor={isUp ? '#00AA5B' : '#E11D48'} stopOpacity="0.05" />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.0" />
+              <stop offset="0%" stopColor={isUp ? '#22C55E' : '#EF4444'} stopOpacity="0.25" />
+              <stop offset="100%" stopColor={isUp ? '#22C55E' : '#EF4444'} stopOpacity="0.0" />
             </linearGradient>
           </defs>
 
-          {/* Horizontal grid lines */}
+          {/* Horizontal grid lines (Subtle TradingView style) */}
           {[0.2, 0.4, 0.6, 0.8].map((ratio, i) => {
             const y = paddingTop + innerH * ratio;
             return (
@@ -485,33 +452,35 @@ export function TradingViewInteractiveChart({
                 y1={y}
                 x2={chartWidth - paddingRight}
                 y2={y}
-                stroke="#F1F5F9"
-                strokeWidth="1"
+                stroke="#2a2e39"
+                strokeWidth="0.8"
                 strokeDasharray="2 2"
               />
             );
           })}
 
-          {/* Previous close reference line */}
-          {Number.isFinite(getY(activeAsset.prevClose)) && (
-            <line
-              x1={paddingLeft}
-              y1={getY(activeAsset.prevClose)}
-              x2={chartWidth - paddingRight}
-              y2={getY(activeAsset.prevClose)}
-              stroke="#CBD5E1"
-              strokeWidth="1"
-              strokeDasharray="3 3"
-            />
+          {/* Current Price Horizontal Dashed Line across chart */}
+          {Number.isFinite(currentPriceY) && (
+            <g>
+              <line
+                x1={paddingLeft}
+                y1={currentPriceY}
+                x2={chartWidth - paddingRight}
+                y2={currentPriceY}
+                stroke={isUp ? '#22C55E' : '#EF4444'}
+                strokeWidth="0.9"
+                strokeDasharray="3 3"
+              />
+            </g>
           )}
 
-          {/* Volume bars at bottom if enabled */}
+          {/* Volume bars at bottom */}
           {showVolume && candles.map((c, i) => {
             const x = getX(i);
             const isCandleUp = c.close >= c.open;
-            const maxVol = 200000;
-            const volHeight = Math.min(24, Math.max(3, (c.volume / maxVol) * 24));
-            const volY = chartHeight - paddingBottom + 24 - volHeight;
+            const maxVol = 350000000;
+            const volHeight = Math.min(28, Math.max(4, (c.volume / maxVol) * 28));
+            const volY = chartHeight - paddingBottom + 22 - volHeight;
             return (
               <rect
                 key={`vol-${i}`}
@@ -519,14 +488,14 @@ export function TradingViewInteractiveChart({
                 y={volY}
                 width={candleW}
                 height={volHeight}
-                fill={isCandleUp ? '#00AA5B' : '#E11D48'}
+                fill={isCandleUp ? '#22C55E' : '#EF4444'}
                 opacity={0.35}
                 rx={0.5}
               />
             );
           })}
 
-          {/* AREA / LINE MODE */}
+          {/* AREA OR LINE CHART MODE */}
           {chartType !== 'candles' && (() => {
             let pathD = '';
             candles.forEach((c, i) => {
@@ -543,14 +512,12 @@ export function TradingViewInteractiveChart({
 
             return (
               <>
-                {chartType === 'area' && (
-                  <path d={areaD} fill="url(#tvAreaGrad)" />
-                )}
+                {chartType === 'area' && <path d={areaD} fill="url(#tvAreaGrad)" />}
                 <path
                   d={pathD}
                   fill="none"
-                  stroke={isUp ? '#00AA5B' : '#E11D48'}
-                  strokeWidth="2"
+                  stroke={isUp ? '#22C55E' : '#EF4444'}
+                  strokeWidth="1.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -567,36 +534,38 @@ export function TradingViewInteractiveChart({
             const lowY = getY(c.low);
 
             const isCandleUp = c.close >= c.open;
-            const color = isCandleUp ? '#00AA5B' : '#E11D48';
+            const color = isCandleUp ? '#22C55E' : '#EF4444';
 
             const bodyTop = Math.min(openY, closeY);
-            const bodyHeight = Math.max(2, Math.abs(closeY - openY));
+            const bodyHeight = Math.max(1.8, Math.abs(closeY - openY));
 
             return (
               <g key={`candle-${i}`}>
-                {/* Upper/Lower Wick */}
+                {/* Wick */}
                 <line
                   x1={x}
                   y1={highY}
                   x2={x}
                   y2={lowY}
                   stroke={color}
-                  strokeWidth="1.2"
+                  strokeWidth="1.1"
                 />
-                {/* Candle body */}
+                {/* Body */}
                 <rect
                   x={x - candleW / 2}
                   y={bodyTop}
                   width={candleW}
                   height={bodyHeight}
-                  fill={color}
-                  rx={0.8}
+                  fill={isCandleUp ? '#131722' : color} // Hollow green or filled red like professional charts, or solid color
+                  stroke={color}
+                  strokeWidth="0.8"
+                  rx={0.5}
                 />
               </g>
             );
           })}
 
-          {/* Moving Averages lines */}
+          {/* Moving Averages */}
           {showMA && (() => {
             let ma5D = '';
             let ma20D = '';
@@ -615,35 +584,61 @@ export function TradingViewInteractiveChart({
             return (
               <>
                 {ma5D && <path d={ma5D} fill="none" stroke="#F59E0B" strokeWidth="1.2" />}
-                {ma20D && <path d={ma20D} fill="none" stroke="#0284C7" strokeWidth="1.2" />}
+                {ma20D && <path d={ma20D} fill="none" stroke="#38BDF8" strokeWidth="1.2" />}
               </>
             );
           })()}
 
-          {/* Y-Axis Labels on the right */}
+          {/* =================================================== */}
+          {/* PRICE SCALE (Right Y-Axis) & Current Price Badge */}
+          {/* =================================================== */}
           {[1, 0.75, 0.5, 0.25, 0].map((ratio, i) => {
             const val = minVal + (maxVal - minVal) * ratio;
             const y = getY(val);
             const formatted = activeAsset.currency === 'IDR'
               ? Math.round(val).toLocaleString('id-ID')
-              : val.toFixed(1);
+              : val.toFixed(2);
 
             return (
               <text
                 key={`yt-${i}`}
-                x={chartWidth - paddingRight + 5}
-                y={y + 3}
-                fill="#94A3B8"
-                fontSize="8.5"
+                x={chartWidth - paddingRight + 8}
+                y={y + 3.5}
+                fill="#787b86"
+                fontSize="9"
                 fontFamily="monospace"
-                fontWeight="500"
               >
                 {formatted}
               </text>
             );
           })}
 
-          {/* Crosshair indicator on hover */}
+          {/* Current Price Tag on Right Axis */}
+          {Number.isFinite(currentPriceY) && (
+            <g transform={`translate(${chartWidth - paddingRight + 2}, ${currentPriceY - 8})`}>
+              <rect
+                x="0"
+                y="0"
+                width="50"
+                height="16"
+                fill={isUp ? '#22C55E' : '#EF4444'}
+                rx="2"
+              />
+              <text
+                x="25"
+                y="11.5"
+                fill="#ffffff"
+                fontSize="8.5"
+                fontFamily="monospace"
+                fontWeight="bold"
+                textAnchor="middle"
+              >
+                {activeAsset.currency === 'IDR' ? Math.round(livePrice).toLocaleString('id-ID') : livePrice.toFixed(2)}
+              </text>
+            </g>
+          )}
+
+          {/* Crosshair on Hover */}
           {hoveredCandle && (() => {
             const idx = candles.findIndex(c => c.timestamp === hoveredCandle.timestamp);
             if (idx === -1) return null;
@@ -657,8 +652,8 @@ export function TradingViewInteractiveChart({
                   y1={paddingTop}
                   x2={hx}
                   y2={chartHeight - paddingBottom}
-                  stroke="#64748B"
-                  strokeWidth="1"
+                  stroke="#787b86"
+                  strokeWidth="0.8"
                   strokeDasharray="2 2"
                 />
                 <line
@@ -666,16 +661,16 @@ export function TradingViewInteractiveChart({
                   y1={hy}
                   x2={chartWidth - paddingRight}
                   y2={hy}
-                  stroke="#64748B"
-                  strokeWidth="1"
+                  stroke="#787b86"
+                  strokeWidth="0.8"
                   strokeDasharray="2 2"
                 />
                 <circle
                   cx={hx}
                   cy={hy}
                   r="3.5"
-                  fill="#FFFFFF"
-                  stroke={isUp ? '#00AA5B' : '#E11D48'}
+                  fill="#131722"
+                  stroke={isUp ? '#22C55E' : '#EF4444'}
                   strokeWidth="2"
                 />
               </g>
@@ -684,38 +679,27 @@ export function TradingViewInteractiveChart({
         </svg>
       </div>
 
-      {/* 5. BOTTOM ASSET STATS & DIRECT TRADE CALL-TO-ACTION */}
-      <div className="p-3 bg-gray-50/50 border-t border-gray-100 flex items-center justify-between text-xs">
-        <div className="flex items-center gap-4 text-[11px] text-gray-500 font-medium">
-          <div>
-            <span className="text-gray-400">High 24h: </span>
-            <strong className="text-emerald-700">
-              {activeAsset.currency === 'IDR' ? `Rp ${activeAsset.high24h.toLocaleString('id-ID')}` : `$${activeAsset.high24h}`}
-            </strong>
-          </div>
-          <div>
-            <span className="text-gray-400">Low 24h: </span>
-            <strong className="text-rose-700">
-              {activeAsset.currency === 'IDR' ? `Rp ${activeAsset.low24h.toLocaleString('id-ID')}` : `$${activeAsset.low24h}`}
-            </strong>
-          </div>
-          <div>
-            <span className="text-gray-400">Vol: </span>
-            <strong className="text-gray-800">{activeAsset.vol24h}</strong>
-          </div>
+      {/* =================================================== */}
+      {/* 8. BOTTOM STATS & DIRECT TRADE CALL TO ACTION */}
+      {/* =================================================== */}
+      <div className="p-3 bg-[#181c25] border-t border-[#2a2e39] flex items-center justify-between text-xs font-mono">
+        <div className="flex items-center gap-3 text-[11px] text-[#868993]">
+          <div>High: <span className="text-[#22C55E]">{activeAsset.high24h}</span></div>
+          <div>Low: <span className="text-[#EF4444]">{activeAsset.low24h}</span></div>
+          <div>Vol: <span className="text-white">{activeAsset.vol24h}</span></div>
         </div>
 
-        {/* Action Button: Beli / Detail Saham */}
-        {onNavigateBuy && activeAsset.category === 'IDX' && (
+        {onNavigateBuy && (
           <button
             onClick={() => onNavigateBuy(activeAsset.symbol)}
-            className="px-3.5 py-1.5 rounded-xl bg-[#00AA5B] hover:bg-[#00924c] text-white font-bold text-xs flex items-center gap-1 active:scale-95 transition-all shadow-xs cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg bg-[#22C55E] hover:bg-[#16a34a] text-black font-bold text-xs flex items-center gap-1 transition-all shadow-xs cursor-pointer"
           >
-            <span>Beli / Jual {activeAsset.symbol}</span>
+            <span>Trade {activeAsset.symbol}</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
+
     </div>
   );
 }

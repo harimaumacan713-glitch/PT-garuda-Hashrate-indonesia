@@ -222,32 +222,7 @@ export function StockbitQuickMenuRow({ onSelectMenu, className }: StockbitQuickM
           </span>
         </button>
 
-        {/* 8. GLOBAL TERMINAL (PART 2) */}
-        <button
-          onClick={() => onSelectMenu('GLOBAL_TERMINAL')}
-          className="flex flex-col items-center shrink-0 group cursor-pointer active:scale-95 transition-transform w-[64px] text-center"
-        >
-          {/* Soft Emerald/Teal Circle */}
-          <div className="w-[52px] h-[52px] rounded-full bg-[#ECFDF5] border border-emerald-200/60 flex items-center justify-center transition-colors group-hover:bg-[#D1FAE5] relative">
-            <svg 
-              viewBox="0 0 24 24" 
-              fill="none" 
-              stroke="#059669" 
-              strokeWidth="1.85" 
-              strokeLinecap="round" 
-              strokeLinejoin="round" 
-              className="w-6 h-6"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="2" y1="12" x2="22" y2="12" />
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-            </svg>
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          </div>
-          <span className="text-[12px] font-bold text-emerald-700 text-center leading-[1.2] mt-2">
-            Global<br />Terminal
-          </span>
-        </button>
+        
 
       </div>
     </div>

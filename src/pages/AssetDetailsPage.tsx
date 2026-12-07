@@ -14,7 +14,7 @@ import { CreatePostPage } from './CreatePostPage';
 import { useAuth } from '../contexts/AuthContext';
 import { db, auth } from '../lib/firebase';
 import { ref, onValue, set } from 'firebase/database';
-import { ALL_GLOBAL_ASSETS, getAssetLogo, getAssetName, isIDXStock } from '../lib/assetsData';
+import { ALL_GLOBAL_ASSETS, IDX_STOCKS_DATA, getAssetLogo, getAssetName, isIDXStock } from '../lib/assetsData';
 import { AssetLogo } from '../components/AssetLogo';
 import { MyInvestmentCard } from '../components/MyInvestmentCard';
 import { RealTimeAssetChart } from '../components/RealTimeAssetChart';
@@ -37,8 +37,14 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
   const engine = getAssetEngine(assetType);
   const isIdr = assetType === 'stock_id';
   const fullName = getAssetName(symbol);
-  const matchedAsset = ALL_GLOBAL_ASSETS.find(a => a.symbol === symbol || a.symbol === displaySymbol || a.symbol === `${displaySymbol}USDT`);
-  const initialPriceVal = matchedAsset?.basePrice || (isIdr ? 3080 : (assetType === 'crypto' ? 64000 : 225));
+  const matchedAsset = ALL_GLOBAL_ASSETS.find(
+    a => a.symbol.toUpperCase() === symbol.toUpperCase() || 
+         a.symbol.toUpperCase().replace('USDT', '') === displaySymbol.toUpperCase()
+  ) || IDX_STOCKS_DATA.find(
+    s => s.symbol.toUpperCase() === symbol.toUpperCase() || 
+         s.symbol.toUpperCase() === displaySymbol.toUpperCase()
+  );
+  const initialPriceVal = matchedAsset?.basePrice || (isIdr ? 100 : (assetType === 'crypto' ? 64000 : 225));
 
   // Market status
   const [marketStatus, setMarketStatus] = useState(engine.getMarketStatus());
@@ -181,13 +187,13 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
       : (initialPriceVal >= 1000 ? initialPriceVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : initialPriceVal.toFixed(2));
     return {
       price: formatted,
-      change: displaySymbol === 'BBCA' ? '-25' : '0.00',
-      pct: displaySymbol === 'BBCA' ? '-0.39%' : '0.00%',
-      up: displaySymbol !== 'BBCA',
-      high: displaySymbol === 'BBCA' ? '6.375' : formatted,
-      low: displaySymbol === 'BBCA' ? '6.275' : formatted,
-      prevClose: displaySymbol === 'BBCA' ? 6375 : initialPriceVal,
-      volume: isIdr ? '56.9M Lot' : '1.5M',
+      change: '0.00',
+      pct: '0.00%',
+      up: true,
+      high: formatted,
+      low: formatted,
+      prevClose: initialPriceVal,
+      volume: isIdr ? '18.4M Lot' : '1.5M',
     };
   });
 

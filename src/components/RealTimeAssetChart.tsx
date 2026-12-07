@@ -215,8 +215,13 @@ export const RealTimeAssetChart: React.FC<RealTimeAssetChartProps> = ({
       }
     });
 
-    const padding = (max - min) * 0.08 || min * 0.02 || 1;
-    const computedMin = Math.max(0, min - padding);
+    const padding = (max - min) * 0.05 || min * 0.02 || 1;
+    let computedMin = min - padding;
+    if (min > 10 && computedMin <= 0) {
+      computedMin = Math.max(1, Math.floor(min * 0.95));
+    } else if (computedMin < 0) {
+      computedMin = 0;
+    }
     const computedMax = max + padding;
     return {
       minVal: Number.isFinite(computedMin) ? computedMin : 0,
@@ -342,7 +347,7 @@ export const RealTimeAssetChart: React.FC<RealTimeAssetChartProps> = ({
                     return null;
                   }}
                 />
-                {chartData && chartData.length > 1 && maxVal > minVal && typeof prevCloseVal === 'number' && Number.isFinite(prevCloseVal) && !isNaN(prevCloseVal) && prevCloseVal > 0 && (
+                {chartData && chartData.length > 1 && maxVal > minVal && typeof prevCloseVal === 'number' && Number.isFinite(prevCloseVal) && !isNaN(prevCloseVal) && prevCloseVal >= minVal && prevCloseVal <= maxVal && (
                   <ReferenceLine 
                     y={prevCloseVal} 
                     stroke="#cbd5e1" 
@@ -351,7 +356,7 @@ export const RealTimeAssetChart: React.FC<RealTimeAssetChartProps> = ({
                   />
                 )}
                 {/* Live Current Price Reference Line */}
-                {chartData && chartData.length > 1 && maxVal > minVal && typeof currentVal === 'number' && Number.isFinite(currentVal) && !isNaN(currentVal) && currentVal > 0 && (
+                {chartData && chartData.length > 1 && maxVal > minVal && typeof currentVal === 'number' && Number.isFinite(currentVal) && !isNaN(currentVal) && currentVal >= minVal && currentVal <= maxVal && (
                   <ReferenceLine 
                     y={currentVal} 
                     stroke={mainColor} 
@@ -424,10 +429,10 @@ export const RealTimeAssetChart: React.FC<RealTimeAssetChartProps> = ({
                     return null;
                   }}
                 />
-                {chartData && chartData.length > 1 && maxVal > minVal && typeof prevCloseVal === 'number' && Number.isFinite(prevCloseVal) && !isNaN(prevCloseVal) && prevCloseVal > 0 && (
+                {chartData && chartData.length > 1 && maxVal > minVal && typeof prevCloseVal === 'number' && Number.isFinite(prevCloseVal) && !isNaN(prevCloseVal) && prevCloseVal >= minVal && prevCloseVal <= maxVal && (
                   <ReferenceLine y={prevCloseVal} stroke="#cbd5e1" strokeDasharray="3 3" strokeWidth={1} />
                 )}
-                {chartData && chartData.length > 1 && maxVal > minVal && typeof currentVal === 'number' && Number.isFinite(currentVal) && !isNaN(currentVal) && currentVal > 0 && (
+                {chartData && chartData.length > 1 && maxVal > minVal && typeof currentVal === 'number' && Number.isFinite(currentVal) && !isNaN(currentVal) && currentVal >= minVal && currentVal <= maxVal && (
                   <ReferenceLine y={currentVal} stroke={mainColor} strokeDasharray="2 2" strokeWidth={1.2} />
                 )}
                 <Bar 

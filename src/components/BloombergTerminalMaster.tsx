@@ -1,3 +1,4 @@
+import { SatelliteTransactionMap } from './SatelliteTransactionMap';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ChevronDown, ArrowUpRight, ArrowDownRight, RefreshCw, 
@@ -9,9 +10,8 @@ import { ALL_GLOBAL_ASSETS } from '../lib/assetsData';
 import { RealWorldMacroMap } from './RealWorldMacroMap';
 import { useMarketData } from '../datalayer';
 import { TerminalDataTelemetryBar } from './TerminalDataTelemetryBar';
-import { GlobalMarketTerminal } from './GlobalMarketTerminal';
 
-export type BloombergViewMode = 'GLOBAL' | 'SPLC' | 'RMAP' | 'CHART' | 'MAP';
+export type BloombergViewMode = 'SPLC' | 'RMAP' | 'CHART' | 'MAP';
 
 export interface BloombergAssetDetail {
   symbol: string;
@@ -240,18 +240,18 @@ export const COMPREHENSIVE_BLOOMBERG_DATA: Record<string, BloombergAssetDetail> 
     bloombergCode: 'BMRI IJ Equity',
     name: 'PT BANK MANDIRI (PERSERO) TBK',
     currency: 'IDR',
-    defaultPrice: 4030,
-    defaultChange: 10,
-    defaultPct: 0.25,
-    open: 4020,
-    high: 4070,
-    low: 3990,
+    defaultPrice: 6550,
+    defaultChange: 50,
+    defaultPct: 0.77,
+    open: 6500,
+    high: 6600,
+    low: 6475,
     volume: '65.1M',
-    valStr: 'Rp 262.39B',
+    valStr: 'Rp 426.39B',
     indices: ['IHSG', 'LQ45', 'IDX30', 'BUMN20'],
     peers: [{ name: 'BBCA IJ', change: 1.21, color: 'green' }, { name: 'BBRI IJ', change: 0.97, color: 'green' }],
     holders: [{ name: 'Pemerintah Republik Indonesia (NKRI)', pct: 52.00 }, { name: 'GIC Singapore', pct: 1.45 }],
-    analysts: [{ firm: 'BRI Danareksa', rating: 'BUY', target: 4500 }, { firm: 'UBS', rating: 'BUY', target: 4400 }],
+    analysts: [{ firm: 'BRI Danareksa', rating: 'BUY', target: 7500 }, { firm: 'UBS', rating: 'BUY', target: 7400 }],
     news: ['Livin by Mandiri Tembus 28 Juta Pengguna', 'Penyaluran Kredit Wholesale Bank Mandiri Tumbuh Kuat'],
     events: ['RUPS Tahunan BUMN', 'Analyst Briefing Mandiri Sekuritas'],
     suppliers: [{ name: 'ORACLE INDONESIA CLOUD', revPct: 28.0, cogsPct: 3.5, isUp: true }],
@@ -263,14 +263,14 @@ export const COMPREHENSIVE_BLOOMBERG_DATA: Record<string, BloombergAssetDetail> 
     bloombergCode: 'BBRI IJ Equity',
     name: 'PT BANK RAKYAT INDONESIA TBK',
     currency: 'IDR',
-    defaultPrice: 3120,
-    defaultChange: 30,
-    defaultPct: 0.97,
-    open: 3090,
-    high: 3160,
-    low: 3070,
+    defaultPrice: 4620,
+    defaultChange: 40,
+    defaultPct: 0.87,
+    open: 4580,
+    high: 4670,
+    low: 4560,
     volume: '92.5M',
-    valStr: 'Rp 288.72B',
+    valStr: 'Rp 427.35B',
     indices: ['IHSG', 'LQ45', 'IDX30', 'BUMN20'],
     peers: [{ name: 'BMRI IJ', change: 0.25, color: 'green' }, { name: 'BBCA IJ', change: 1.21, color: 'green' }],
     holders: [{ name: 'Pemerintah NKRI', pct: 53.19 }, { name: 'BlackRock Global', pct: 2.10 }],
@@ -603,20 +603,7 @@ export function BloombergTerminalMaster({
       {/* ========================================================================= */}
       <div className="bg-[#0A1220] border-b border-[#232936] px-2 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {/* TAB 0: GLOBAL MARKET TERMINAL (PART 2) */}
-          <button
-            onClick={() => setViewMode('GLOBAL')}
-            className={cn(
-              "px-3 py-1 rounded font-black tracking-wide flex items-center gap-1.5 transition-all cursor-pointer",
-              viewMode === 'GLOBAL' 
-                ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-black shadow-md shadow-emerald-950/40" 
-                : "bg-[#1E2533] text-[#94A3B8] hover:text-white"
-            )}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span>Global Market</span>
-            <span className="text-[9px] bg-emerald-500 text-black px-1 py-0.2 rounded font-sans font-black animate-pulse">LIVE</span>
-          </button>
+          
 
           {/* TAB 1: PETA ASLI DUNIA (REAL WORLD MAP) */}
           <button
@@ -692,14 +679,7 @@ export function BloombergTerminalMaster({
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* 4b. VIEW 0: GLOBAL MARKET TERMINAL (PART 2)                               */}
-      {/* ========================================================================= */}
-      {viewMode === 'GLOBAL' && (
-        <div className="p-2 sm:p-3 bg-[#030B14] border-b border-[#232936]">
-          <GlobalMarketTerminal />
-        </div>
-      )}
+
 
       {/* ========================================================================= */}
       {/* 5. VIEW 1: SUPPLY CHAIN (PIXEL-PERFECT REPLICA OF SCREENSHOT 1 bloomberg.jpg) */}
@@ -1073,7 +1053,9 @@ export function BloombergTerminalMaster({
       )}
 
       {viewMode === 'MAP' && (
-        <RealWorldMacroMap />
+        <div className="p-2 sm:p-3 bg-[#030B14]">
+          <SatelliteTransactionMap />
+        </div>
       )}
 
       {/* ========================================================================= */}

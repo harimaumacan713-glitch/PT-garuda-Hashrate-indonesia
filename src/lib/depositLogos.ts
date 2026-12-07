@@ -7,19 +7,8 @@ export const svgDataUri = (svgString: string): string => {
 };
 
 // 1. Official Bank Jago Logo
-// Warm vibrant orange (#FF8800) with official 'jago' / 'j.' brandmark
-export const LOGO_JAGO = svgDataUri(`
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
-  <rect width="100" height="100" rx="50" fill="#FF8800"/>
-  <g fill="#1F2937">
-    <!-- Jago lowercase 'j' with iconic floating circular dot -->
-    <circle cx="63.5" cy="30" r="7.5"/>
-    <path d="M43 28 C49 28 53 32 53 38.5 L53 61 C53 71 45.5 77 34 77 C23 77 18 70.5 18 63.5 L28 60 C28.5 64 31 67.5 35.5 67.5 C39.5 67.5 42 65 42 59.5 L42 28 Z"/>
-    <!-- Small accent dot for modern Jago identity -->
-    <circle cx="73" cy="59" r="4.5" fill="#1F2937"/>
-  </g>
-</svg>
-`);
+// User provided authentic Bank Jago logo with vibrant orange background and distinctive typography
+export const LOGO_JAGO = '/assets/aistudio/f2ccb718a8b051bd52b3d12bf2807db5_icon_42e65b11.png';
 
 // 2. Official BCA (Bank Central Asia) Logo
 // Deep Royal Navy (#003882) with the authentic official BCA clover/diamond emblem & bold typography
@@ -213,6 +202,117 @@ export const LOGO_BANK_LAIN = svgDataUri(`
     <rect x="16.5" y="-2" width="6.5" height="19" rx="1.5"/>
     <!-- Stepped Base -->
     <rect x="-27" y="18" width="54" height="5" rx="1.5"/>
+  </g>
+</svg>
+`);
+
+// 14. Official BI-FAST Logo
+export const LOGO_BIFAST = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#F0F9FF" stroke="#BAE6FD" stroke-width="1.5"/>
+  <g transform="translate(50, 50)">
+    <text x="-4" y="6" fill="#0284C7" font-family="'Helvetica Neue', Arial, sans-serif" font-size="22" font-style="italic" font-weight="900" text-anchor="middle">BI</text>
+    <text x="21" y="6" fill="#E11D48" font-family="'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="900" text-anchor="middle">Fast</text>
+  </g>
+</svg>
+`);
+
+// 15. Official ANZ Logo
+export const LOGO_ANZ = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#007DBA"/>
+  <g transform="translate(50, 50)">
+    <text x="0" y="8" fill="#FFFFFF" font-family="'Helvetica Neue', Arial, sans-serif" font-size="24" font-weight="900" text-anchor="middle" letter-spacing="1">ANZ</text>
+  </g>
+</svg>
+`);
+
+// 16. Official Bangkok Bank Logo
+export const LOGO_BANGKOK_BANK = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#1E3A8A"/>
+  <g transform="translate(50, 48) scale(0.9)" fill="#FFFFFF">
+    <path d="M0 -22 L16 0 L0 22 L-16 0 Z"/>
+    <circle cx="0" cy="0" r="6" fill="#1E3A8A"/>
+  </g>
+  <text x="50" y="80" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="8" font-weight="bold" text-anchor="middle">Bangkok Bank</text>
+</svg>
+`);
+
+// 17. Official IBK Bank Logo
+export const LOGO_IBK = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  <g transform="translate(50, 40) scale(0.85)">
+    <circle cx="-10" cy="-6" r="6" fill="#0284C7"/>
+    <circle cx="10" cy="-6" r="6" fill="#F97316"/>
+    <circle cx="0" cy="8" r="6" fill="#10B981"/>
+  </g>
+  <text x="50" y="76" fill="#0369A1" font-family="'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="900" text-anchor="middle">IBK</text>
+</svg>
+`);
+
+// 18. Official Bank Amar Logo
+export const LOGO_AMAR = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#0D9488"/>
+  <g transform="translate(50, 45) scale(0.8)">
+    <path d="M-18 0 C-18 -10, -5 -10, 0 0 C5 10, 18 10, 18 0 C18 -10, 5 -10, 0 0 C-5 10, -18 10, -18 0 Z" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <text x="50" y="78" fill="#FFFFFF" font-family="'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle">AMAR</text>
+</svg>
+`);
+
+// 19. Official Bank Artha Graha Logo
+export const LOGO_ARTHA_GRAHA = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#F59E0B"/>
+  <g transform="translate(50, 50)">
+    <text x="0" y="8" fill="#FFFFFF" font-family="'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="900" text-anchor="middle">AG</text>
+  </g>
+</svg>
+`);
+
+// 20. Official Bank Banten Logo
+export const LOGO_BANTEN = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#DC2626"/>
+  <g transform="translate(50, 45)">
+    <circle cx="0" cy="0" r="14" fill="#FFFFFF"/>
+    <path d="M-7 4 L0 -8 L7 4 Z" fill="#DC2626"/>
+  </g>
+  <text x="50" y="78" fill="#FFFFFF" font-family="'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle">BANTEN</text>
+</svg>
+`);
+
+// 21. Official Bank Bengkulu Logo
+export const LOGO_BENGKULU = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#15803D"/>
+  <g transform="translate(50, 45)">
+    <circle cx="0" cy="0" r="14" fill="#FEF08A"/>
+    <rect x="-4" y="-7" width="8" height="14" rx="2" fill="#15803D"/>
+  </g>
+  <text x="50" y="78" fill="#FFFFFF" font-family="'Helvetica Neue', Arial, sans-serif" font-size="9" font-weight="bold" text-anchor="middle">BENGKULU</text>
+</svg>
+`);
+
+// 22. Official SeaBank Logo
+export const LOGO_SEABANK = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#FF5722"/>
+  <g transform="translate(50, 50)">
+    <text x="0" y="9" fill="#FFFFFF" font-family="'Helvetica Neue', Arial, sans-serif" font-size="24" font-weight="900" text-anchor="middle">S</text>
+  </g>
+</svg>
+`);
+
+// 23. Official OVO Logo
+export const LOGO_OVO = svgDataUri(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <rect width="100" height="100" rx="50" fill="#4C2A86"/>
+  <g transform="translate(50, 50)">
+    <text x="0" y="8" fill="#FFFFFF" font-family="'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="900" text-anchor="middle" letter-spacing="1">OVO</text>
   </g>
 </svg>
 `);

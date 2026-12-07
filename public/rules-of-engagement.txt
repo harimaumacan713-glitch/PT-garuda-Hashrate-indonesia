@@ -1,0 +1,33 @@
+========================================================================
+RULES OF ENGAGEMENT - AUTHORIZED ETHICAL PENETRATION TESTING LAB
+Project: Garuda Invest / BrusaSCS (Full Security Testing & Chaos Lab)
+========================================================================
+
+AUTHORIZATION STATUS : AUTHORIZED BY PROJECT OWNER (FULL APP SCOPE)
+OWNER CONTACT        : dewanggamiliarder@gmail.com
+AUTHORIZATION HEADER : X-Lab-Authorization: Authorized-Ethical-Hacking-Permitted
+CLI SCOPE HEADER     : X-Pentest-Scope: Full-App-Scope-Allowed
+
+1. IN-SCOPE TARGETS (FULL APP SCOPE)
+Explicit permission is granted by the owner to conduct ethical penetration
+testing and security assessments across ALL features:
+- Crypto asset trading & virtual portfolio engines
+- Simulated balance management & RDN deposits
+- User authentication & session controls
+- Transaction processing & order history
+- All API endpoints (/api/*), including /api/lab/status & /api/lab/reset
+
+2. PERMITTED CLI & TERMINAL TOOLS
+Testing via Termux Android and terminal clients is explicitly permitted,
+including curl, python, sqlmap, ffuf, and similar security testing tools.
+
+3. CHAOS & INCIDENT SIMULATION ENGINE
+The backend includes a Chaos Engineering engine that simulates incident impacts
+(transient transaction latency or rate limiting) when test payloads are detected,
+providing real-time observable feedback on the UI for testing and evaluation.
+
+4. STRICT ETHICAL BOUNDARIES (OUT-OF-SCOPE)
+- NO Denial of Service (DoS) or Distributed Denial of Service (DDoS).
+- NO targeting of systems, networks, cloud infrastructure, or third-party
+  services outside of this specific application URL.
+========================================================================

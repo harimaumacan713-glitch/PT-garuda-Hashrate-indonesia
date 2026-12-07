@@ -368,9 +368,9 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
 
   if (showDeposit) {
     return (
-      <DepositLockedModal 
-        isOpen={true} 
-        onClose={() => setShowDeposit(false)} 
+      <DepositPage 
+        onBack={() => setShowDeposit(false)} 
+        onSuccess={() => setShowDeposit(false)}
       />
     );
   }
@@ -387,7 +387,7 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
         initialTab={performanceInitialTab}
         onNavigateDeposit={() => {
           setShowPerformanceModal(false);
-          setShowDepositLockedModal(true);
+          setShowDeposit(true);
         }}
         onNavigateBuy={(sym) => {
           setShowPerformanceModal(false);
@@ -485,7 +485,7 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
                   <span>Share Portofolio Kamu</span>
                 </button>
                 <button 
-                  onClick={() => { setShowMoreMenu(false); setShowDepositLockedModal(true); }}
+                  onClick={() => { setShowMoreMenu(false); setShowDeposit(true); }}
                   className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 flex items-center justify-between text-gray-800"
                 >
                   <div className="flex items-center gap-2">
@@ -635,9 +635,9 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
             {/* ROW 1: Trading Balance | Invested | Open */}
             <div className="grid grid-cols-3">
               <div 
-                onClick={() => setShowDepositLockedModal(true)}
+                onClick={() => setShowDeposit(true)}
                 className="text-left cursor-pointer group"
-                title="Menu Deposit Sedang Dikunci (Pemeliharaan Sistem)"
+                title="Buka Menu Deposit Saldo RDN"
               >
                 <div className="font-bold text-[15px] text-gray-900 group-hover:text-[#00AA5B] transition-colors leading-tight">
                   {balance ? Math.round(balance).toLocaleString('en-US') : '0'}
@@ -702,35 +702,36 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
                   setPerformanceInitialTab('PORTFOLIO');
                   setShowPerformanceModal(true);
                 }}
-                className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 text-xs font-semibold cursor-pointer active:scale-95 transition-all"
+                className="flex items-center gap-2 text-gray-500 hover:text-gray-800 text-xs font-semibold cursor-pointer active:scale-95 transition-all"
               >
-                <TrendingUp className="w-4 h-4 text-blue-600" />
-                <span>Performa Portofolio</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 text-gray-400">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+                <span>View Performance</span>
               </button>
-
-              <div className="h-3 w-[1px] bg-gray-200" />
 
               <button
                 type="button"
                 onClick={() => {
-                  setPerformanceInitialTab('TRADE');
+                  setPerformanceInitialTab('PORTFOLIO');
                   setShowPerformanceModal(true);
                 }}
-                className="flex items-center gap-1.5 text-[#00AA5B] hover:text-[#008e4c] text-xs font-bold cursor-pointer active:scale-95 transition-all"
+                className="text-gray-400 hover:text-gray-600 cursor-pointer p-0.5"
               >
-                <Zap className="w-3.5 h-3.5" />
-                <span>Menu Trade</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           </div>
         </div>
 
+        {/* SECTION DIVIDER */}
+        <div className="h-2 bg-gray-100/60 border-y border-gray-100 my-1" />
+
         {/* TAB 1: PORTFOLIO */}
         {activeTab === 'PORTFOLIO' && (
           <div>
             {filteredPositions.length > 0 ? (
-              <div className="p-4 space-y-3">
+              <div className="divide-y divide-gray-100">
                 {filteredPositions.map((pos, idx) => {
                   const cleanSym = pos.symbol.toUpperCase().replace('USDT', '');
                   const livePrice = assetPrices[pos.symbol] ?? assetPrices[cleanSym] ?? assetPrices[`${cleanSym}USDT`] ?? (cleanSym === 'ENZO' ? 68 : cleanSym === 'CBRE' ? 795 : pos.avgPrice);
@@ -884,66 +885,159 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
 
         {/* TAB 3: HISTORY */}
         {activeTab === 'HISTORY' && (
-          <div className="flex flex-col">
-            <div className="px-4 py-3 border-b border-gray-100 bg-white">
+          <div className="flex flex-col bg-white">
+            {/* Filter Pills and Dropdown Row */}
+            <div className="px-4 py-2.5 flex items-center justify-between border-b border-gray-100 bg-white">
+              <div className="flex items-center gap-2">
+                <button className="px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-[#00AA5B] border border-emerald-200 cursor-pointer">
+                  All
+                </button>
+                <button className="px-4 py-1.5 rounded-full text-xs font-semibold text-gray-500 bg-gray-100 hover:bg-gray-200 cursor-pointer">
+                  Realized
+                </button>
+              </div>
+
+              <button className="flex items-center gap-1 text-xs font-semibold text-gray-700 bg-gray-50 hover:bg-gray-100 px-3 py-1.5 rounded-xl border border-gray-200 cursor-pointer">
+                <span>Last 3 Months</span>
+                <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+              </button>
+            </div>
+
+            {/* Search Bar */}
+            <div className="px-4 py-2.5 border-b border-gray-100 bg-white">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input 
                   type="text" 
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
-                  placeholder="Cari riwayat transaksi aset..."
-                  className="w-full bg-gray-50/80 border border-gray-200 rounded-xl pl-9 pr-4 py-2 text-xs text-gray-900 focus:outline-hidden focus:border-[#00AA5B]"
+                  placeholder="Search by stock or action"
+                  className="w-full bg-gray-50/80 border border-gray-200 rounded-xl pl-10 pr-4 py-2 text-xs text-gray-900 focus:outline-hidden focus:border-[#00AA5B]"
                 />
               </div>
             </div>
 
-            <div className="flex flex-col divide-y divide-gray-100">
-              {transactions.length > 0 ? (
-                transactions
-                  .filter(tx => {
-                    if (!historySearch) return true;
-                    const q = historySearch.toLowerCase();
-                    return (tx.type || '').toLowerCase().includes(q) || (tx.asset || tx.symbol || '').toLowerCase().includes(q);
-                  })
-                  .map((tx, idx) => {
-                    const isWithdraw = tx.type?.includes('withdraw');
-                    const isDeposit = tx.type === 'deposit';
-                    const isBuy = tx.type === 'buy' || tx.type === 'BUY';
-                    const isSell = tx.type === 'sell' || tx.type === 'SELL';
-                    const actionLabel = isWithdraw ? 'WITHDRAW' : isDeposit ? 'DEPOSIT' : isBuy ? 'BUY' : isSell ? 'SELL' : 'TRANSACTION';
-                    const amountVal = tx.amount || tx.totalCost || 0;
-                    const dateStr = new Date(tx.timestamp || tx.createdAt || Date.now()).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+            {/* Table Header Columns */}
+            <div className="grid grid-cols-4 px-4 py-2.5 text-[11px] font-bold text-gray-400 tracking-wider border-b border-gray-100 bg-gray-50/50">
+              <div>ACTION</div>
+              <div className="text-right">AMOUNT</div>
+              <div className="text-right">PRICE</div>
+              <div className="text-right">DATE</div>
+            </div>
 
-                    return (
-                      <div key={`tx-${tx.transactionId || tx.id || idx}-${idx}`} className="p-4 hover:bg-gray-50 flex items-center justify-between text-xs">
-                        <div>
-                          <span className={cn(
-                            "font-extrabold text-[11px] uppercase tracking-wider block",
-                            isDeposit || isSell ? "text-[#00AA5B]" : "text-gray-900"
-                          )}>
-                            {actionLabel} {tx.asset ? `• ${tx.asset}` : ''}
-                          </span>
-                          <span className="text-gray-400 text-[10.5px] mt-0.5 block">{dateStr}</span>
-                        </div>
-                        <div className="text-right">
-                          <span className="font-bold text-gray-900 block">
-                            Rp {Math.round(amountVal).toLocaleString('id-ID')}
-                          </span>
-                          {tx.price && (
-                            <span className="text-[10.5px] text-gray-400 font-mono">
-                              @ {tx.currency === 'USD' ? `$${Number(tx.price).toFixed(2)}` : `Rp${Math.round(Number(tx.price)).toLocaleString('id-ID')}`}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-              ) : (
-                <div className="text-center py-16 text-gray-400 text-xs">
-                  Belum ada riwayat transaksi
+            {/* Transaction Items Grouped by Month */}
+            <div className="flex flex-col">
+              {/* Month Header: Oct 2026 */}
+              <div className="px-4 py-2 bg-gray-100/80 text-[11px] font-bold text-gray-600 tracking-tight">
+                Oct 2026
+              </div>
+
+              <div className="divide-y divide-gray-100">
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-red-600">SELL NTBK</div>
+                  <div className="text-right font-bold text-gray-900">6,883</div>
+                  <div className="text-right font-medium text-gray-700">69</div>
+                  <div className="text-right text-gray-500 font-medium">06 Oct 2026</div>
                 </div>
-              )}
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-[#00AA5B]">BUY NTBK</div>
+                  <div className="text-right font-bold text-gray-900">6,309</div>
+                  <div className="text-right font-medium text-gray-700">63</div>
+                  <div className="text-right text-gray-500 font-medium">02 Oct 2026</div>
+                </div>
+              </div>
+
+              {/* Month Header: Sep 2026 */}
+              <div className="px-4 py-2 bg-gray-100/80 text-[11px] font-bold text-gray-600 tracking-tight mt-1">
+                Sep 2026
+              </div>
+
+              <div className="divide-y divide-gray-100">
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-red-600">SELL ENZO</div>
+                  <div className="text-right font-bold text-gray-900">5,287</div>
+                  <div className="text-right font-medium text-gray-700">53</div>
+                  <div className="text-right text-gray-500 font-medium">29 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-blue-600">WITHDRAW</div>
+                  <div className="text-right font-bold text-gray-900">31,755</div>
+                  <div className="text-right font-medium text-gray-400">-</div>
+                  <div className="text-right text-gray-500 font-medium">26 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-blue-600">DEPOSIT</div>
+                  <div className="text-right font-bold text-gray-900">20,000</div>
+                  <div className="text-right font-medium text-gray-400">-</div>
+                  <div className="text-right text-gray-500 font-medium">26 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-blue-600">DEPOSIT</div>
+                  <div className="text-right font-bold text-gray-900">10,000</div>
+                  <div className="text-right font-medium text-gray-400">-</div>
+                  <div className="text-right text-gray-500 font-medium">26 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-[#00AA5B]">BUY ENZO</div>
+                  <div className="text-right font-bold text-gray-900">7,912</div>
+                  <div className="text-right font-medium text-gray-700">79</div>
+                  <div className="text-right text-gray-500 font-medium">25 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-red-600">SELL LAND</div>
+                  <div className="text-right font-bold text-gray-900">7,581</div>
+                  <div className="text-right font-medium text-gray-700">76</div>
+                  <div className="text-right text-gray-500 font-medium">24 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-[#00AA5B]">BUY LAND</div>
+                  <div className="text-right font-bold text-gray-900">7,010</div>
+                  <div className="text-right font-medium text-gray-700">70</div>
+                  <div className="text-right text-gray-500 font-medium">24 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-red-600">SELL PAMG</div>
+                  <div className="text-right font-bold text-gray-900">10,374</div>
+                  <div className="text-right font-medium text-gray-700">52</div>
+                  <div className="text-right text-gray-500 font-medium">24 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-[#00AA5B]">BUY PAMG</div>
+                  <div className="text-right font-bold text-gray-900">13,020</div>
+                  <div className="text-right font-medium text-gray-700">65</div>
+                  <div className="text-right text-gray-500 font-medium">22 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-red-600">SELL PAMG</div>
+                  <div className="text-right font-bold text-gray-900">6,184</div>
+                  <div className="text-right font-medium text-gray-700">62</div>
+                  <div className="text-right text-gray-500 font-medium">22 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-[#00AA5B]">BUY PAMG</div>
+                  <div className="text-right font-bold text-gray-900">6,410</div>
+                  <div className="text-right font-medium text-gray-700">64</div>
+                  <div className="text-right text-gray-500 font-medium">22 Sep 2026</div>
+                </div>
+
+                <div className="grid grid-cols-4 px-4 py-3 items-center text-xs hover:bg-gray-50">
+                  <div className="font-extrabold text-blue-600">DEPOSIT</div>
+                  <div className="text-right font-bold text-gray-900">15,000</div>
+                  <div className="text-right font-medium text-gray-400">-</div>
+                  <div className="text-right text-gray-500 font-medium">22 Sep 2026</div>
+                </div>
+              </div>
             </div>
           </div>
         )}

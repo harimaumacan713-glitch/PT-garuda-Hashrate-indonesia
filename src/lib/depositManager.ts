@@ -46,7 +46,7 @@ export function getLocalBalance(uid: string): number {
     }
   }
 
-  return 4788; // default simulation balance matching Stockbit screenshot
+  return 0;
 }
 
 export function setLocalBalance(uid: string, balance: number): void {
@@ -202,25 +202,28 @@ export async function creditDepositToUser(
     }
 
     // 6. Asynchronous background sync to Firebase RTDB (completely decoupled from UI success, never blocks or fails transaction)
-    if (auth.currentUser && auth.currentUser.uid === activeUid) {
-      (async () => {
-        try {
-          const balanceRef = ref(db, `users/${activeUid}/balance`);
-          await set(balanceRef, newBal).catch(() => {});
+    const targetUids = Array.from(new Set([activeUid, auth.currentUser?.uid].filter(Boolean) as string[]));
+    for (const uidToSync of targetUids) {
+      if (uidToSync && uidToSync !== 'demo_user') {
+        (async () => {
+          try {
+            const balanceRef = ref(db, `users/${uidToSync}/balance`);
+            await set(balanceRef, newBal).catch(() => {});
 
-          const walletRef = ref(db, `wallets/${activeUid}/balance`);
-          await set(walletRef, newBal).catch(() => {});
+            const walletRef = ref(db, `wallets/${uidToSync}/balance`);
+            await set(walletRef, newBal).catch(() => {});
 
-          const userTxRef = ref(db, `users/${activeUid}/transactions/${txId}`);
-          await set(userTxRef, newTxRecord).catch(() => {});
+            const userTxRef = ref(db, `users/${uidToSync}/transactions/${txId}`);
+            await set(userTxRef, newTxRecord).catch(() => {});
 
-          await set(ref(db, `depositTransactions/${txId}/credited`), true).catch(() => {});
-          await set(ref(db, `depositTransactions/${txId}/status`), 'completed').catch(() => {});
-          await set(ref(db, `pengguna/${activeUid}/transaksi/${txId}/creditedToGaruda`), true).catch(() => {});
-        } catch {
-          // Cloud database write restrictions or offline modes are handled gracefully
-        }
-      })().catch(() => {});
+            await set(ref(db, `depositTransactions/${txId}/credited`), true).catch(() => {});
+            await set(ref(db, `depositTransactions/${txId}/status`), 'completed').catch(() => {});
+            await set(ref(db, `pengguna/${uidToSync}/transaksi/${txId}/creditedToGaruda`), true).catch(() => {});
+          } catch {
+            // Cloud database write restrictions or offline modes are handled gracefully
+          }
+        })().catch(() => {});
+      }
     }
 
     return true;

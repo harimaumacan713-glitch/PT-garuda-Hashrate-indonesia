@@ -17,7 +17,7 @@ import { GlobalIndexData } from '../datalayer/types';
 import { GlobalMarketHeatmap } from './GlobalMarketHeatmap';
 import { BloombergGPChartModal } from './BloombergGPChartModal';
 
-export type TerminalMarketCategory = 'ALL' | 'EQUITIES' | 'CRYPTO' | 'FX' | 'COMMODITIES' | 'HEATMAP';
+export type TerminalMarketCategory = 'ALL' | 'EQUITIES' | 'CRYPTO' | 'FX' | 'COMMODITIES' | 'SATELIT';
 
 interface GlobalMarketTerminalProps {
   className?: string;
@@ -132,7 +132,7 @@ export function GlobalMarketTerminal({ className, onClose, standalone = false }:
             { id: 'CRYPTO', label: '3) CRYPTO' },
             { id: 'FX', label: '4) FOREX & DXY' },
             { id: 'COMMODITIES', label: '5) COMMODITIES' },
-            { id: 'HEATMAP', label: '6) MAP HEATMAP' }
+            { id: 'SATELIT', label: '6) 🌍 SATELIT TRANSAKSI' }
           ].map((tab) => {
             const isActive = activeCategory === tab.id;
             return (
@@ -153,7 +153,7 @@ export function GlobalMarketTerminal({ className, onClose, standalone = false }:
         </div>
 
         {/* Search & View Mode */}
-        {activeCategory !== 'HEATMAP' && (
+        {activeCategory !== 'SATELIT' && (
           <div className="flex items-center gap-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2 top-2" />
@@ -201,7 +201,7 @@ export function GlobalMarketTerminal({ className, onClose, standalone = false }:
 
       {/* 4. MAIN WORKSPACE */}
       <div className="p-2 sm:p-3 overflow-y-auto max-h-[calc(100vh-220px)] space-y-4 bg-[#03060C]">
-        {activeCategory === 'HEATMAP' ? (
+        {activeCategory === 'SATELIT' ? (
           <div className="space-y-2">
             <div className="text-[11px] font-mono text-[#94A3B8] uppercase px-1">
               // GLOBAL MARKET TREEMAP HEATMAP (REAL-TIME WEIGHTED VIZ)

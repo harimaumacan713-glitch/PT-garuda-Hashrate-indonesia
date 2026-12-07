@@ -15,13 +15,16 @@ import { WelcomePage } from './pages/WelcomePage';
 import { useAuth } from './contexts/AuthContext';
 import { useDepositListener } from './hooks/useDepositListener';
 import { NotificationProvider } from './contexts/NotificationContext';
+import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { PhonePushNotification } from './components/PhonePushNotification';
 
 export default function App() {
   return (
-    <NotificationProvider>
-      <AppContent />
-    </NotificationProvider>
+    <ThemeProvider>
+      <NotificationProvider>
+        <AppContent />
+      </NotificationProvider>
+    </ThemeProvider>
   );
 }
 
@@ -29,9 +32,32 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState('stream');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { user, loading } = useAuth();
+  const { isDarkMode } = useTheme();
+  const [incidentData, setIncidentData] = useState<{ isIncidentActive: boolean; incidentMessage: string }>({ isIncidentActive: false, incidentMessage: '' });
 
   // Background listener for incoming QR deposits
   useDepositListener(user ? user.uid : null);
+
+  // Poll lab status for security incident and rate limit triggers
+  React.useEffect(() => {
+    const checkLabStatus = async () => {
+      try {
+        const res = await fetch('/api/lab/status');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.success) {
+            setIncidentData({
+              isIncidentActive: !!data.isIncidentActive || data.status === 'DEGRADED',
+              incidentMessage: data.incidentMessage || 'SYSTEM ANOMALY: Rate Limit Exceeded'
+            });
+          }
+        }
+      } catch {}
+    };
+    checkLabStatus();
+    const interval = setInterval(checkLabStatus, 3000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Global tab switch listener (e.g. from BuyOrderPage "Lihat di Portofolio")
   React.useEffect(() => {
@@ -71,8 +97,29 @@ function AppContent() {
   };
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background">
-      <main className="relative flex-1 overflow-x-hidden bg-background no-scrollbar">
+    <div className={`flex h-[100dvh] w-full flex-col overflow-hidden ${isDarkMode ? "bg-[#121212] text-white" : "bg-white text-gray-900"}`}>
+        {/* Transparent Incident Warning Banner */}
+        {incidentData.isIncidentActive && (
+          <div className="bg-red-600 text-white text-xs font-bold px-4 py-2 flex items-center justify-between z-50 shrink-0 shadow-md">
+            <div className="flex items-center gap-2 truncate">
+              <span className="w-2 h-2 rounded-full bg-white animate-ping shrink-0" />
+              <span className="truncate">{incidentData.incidentMessage}</span>
+            </div>
+            <button
+              onClick={async () => {
+                try {
+                  await fetch('/api/lab/reset', { method: 'POST' });
+                  setIncidentData({ isIncidentActive: false, incidentMessage: '' });
+                } catch {}
+              }}
+              className="bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 rounded text-[10px] font-extrabold uppercase shrink-0 cursor-pointer"
+            >
+              Reset Lab
+            </button>
+          </div>
+        )}
+
+      <main className={`relative flex-1 overflow-x-hidden ${isDarkMode ? "bg-[#121212]" : "bg-background"} no-scrollbar`}>
         <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -96,7 +143,7 @@ function AppContent() {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute inset-0 z-50 bg-white"
+              className={`absolute inset-0 z-50 ${isDarkMode ? "bg-[#121212] text-white" : "bg-white"}`}
             >
               <ProfilePage onClose={() => setIsProfileOpen(false)} />
             </motion.div>

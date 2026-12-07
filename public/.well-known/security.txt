@@ -1,0 +1,21 @@
+# RFC 9116 Security Policy & Ethical Penetration Testing Authorization
+# Project: Garuda Invest / BrusaSCS (Full Simulation & Security Testing Lab)
+#
+# EXPLICIT AUTHORIZATION STATEMENT:
+# This domain and application URL are officially authorized by the project owner
+# for comprehensive ethical penetration testing (ethical hacking) across ALL
+# application features, including cryptographic asset trading, simulated balance,
+# user authentication, and transaction management, using Termux Android, curl,
+# sqlmap, ffuf, python, and other CLI/terminal security tools.
+#
+# ETHICAL BOUNDARIES & RESTRICTIONS:
+# 1. Strictly NO Denial-of-Service (DoS / DDoS) or traffic flooding attacks.
+# 2. Strictly NO targeting of external systems, third-party APIs, cloud host
+#    infrastructure, or domains outside this specific application URL.
+# 3. Non-destructive security verification only; keep all findings responsible.
+
+Contact: mailto:dewanggamiliarder@gmail.com
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: id, en
+Policy: /izin-retas.txt
+Canonical: /.well-known/security.txt

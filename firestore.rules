@@ -51,17 +51,27 @@ service cloud.firestore {
       }
     }
 
-    // Withdrawals collection: isolated by request.auth.uid
+    // Withdrawals collection: allowed for real-time synchronization with Project 2
     match /withdrawals/{withdrawalId} {
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow read, update, delete: if request.auth != null && (
-        resource.data.userId == request.auth.uid ||
-        withdrawalId == request.auth.uid
-      );
+      allow read, write: if true;
 
       match /{allSubcollections=**} {
-        allow read, write: if request.auth != null;
+        allow read, write: if true;
       }
+    }
+
+    // Transactions collection: allowed for real-time synchronization with Project 2
+    match /transactions/{transactionId} {
+      allow read, write: if true;
+
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
+    }
+
+    // Pengguna collection: allowed for real-time cross-project synchronization
+    match /pengguna/{document=**} {
+      allow read, write: if true;
     }
 
     // Wallets collection: isolated by request.auth.uid

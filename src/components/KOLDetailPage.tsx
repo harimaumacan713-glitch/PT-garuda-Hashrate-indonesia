@@ -69,7 +69,7 @@ interface KOLDetailPageProps {
 export function KOLDetailPage({ kol, onBack, onSelectAsset }: KOLDetailPageProps) {
   const { user } = useAuth();
   const currentUserEmail = user?.email || localStorage.getItem('pstock_user_email') || '';
-  const isOwner = currentUserEmail === 'dewanggamiliarder@gmail.com' || kol.name.toLowerCase().includes('dewangga');
+  const isOwner = currentUserEmail === 'dewanggamiliarder@gmail.com';
 
   // Companies state per profile
   const [companies, setCompanies] = useState<PortfolioCompany[]>(() => {
@@ -154,6 +154,20 @@ export function KOLDetailPage({ kol, onBack, onSelectAsset }: KOLDetailPageProps
     setAvatar(editAvatarPreview);
     kol.name = editName.trim() || kol.name;
     kol.avatar = editAvatarPreview;
+
+    try {
+      localStorage.setItem(`scs_kol_avatar_${kol.id}`, editAvatarPreview);
+      localStorage.setItem(`scs_kol_name_${kol.id}`, kol.name);
+      localStorage.setItem(`scs_kol_bio_${kol.id}`, editBio);
+
+      const savedKols = localStorage.getItem('scs_watchlist_kol_data');
+      if (savedKols) {
+        const parsed = JSON.parse(savedKols);
+        const updated = parsed.map((k: any) => k.id === kol.id ? { ...k, name: kol.name, avatar: editAvatarPreview } : k);
+        localStorage.setItem('scs_watchlist_kol_data', JSON.stringify(updated));
+      }
+    } catch {}
+
     setShowEditProfileModal(false);
   };
 

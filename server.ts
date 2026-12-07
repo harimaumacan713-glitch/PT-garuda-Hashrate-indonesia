@@ -3,6 +3,7 @@ import path from "path";
 import fs from "fs";
 import { GoogleGenAI } from "@google/genai";
 import YahooFinanceModule from "yahoo-finance2";
+import { IDX_STOCKS_DATA } from "./src/lib/idxStocksData";
 
 // Process level error boundaries to prevent unexpected network/async crashes
 process.on('unhandledRejection', (reason) => {
@@ -214,20 +215,21 @@ const liveMarketStates: Record<string, MarketState> = {};
 // Real updated baseline prices (matching latest market data)
 const liveBasePrices: Record<string, number> = {
   // Indonesian Stocks (IDX) - Verified with Real-time Market
-  'TPIA': 2010, 'INCO': 5225, 'INKP': 8500, 'TKIM': 7600, 'MDKA': 2900,
+  'TPIA': 7250, 'INCO': 4150, 'INKP': 8500, 'TKIM': 7600, 'MDKA': 2900,
   'CNMA': 95, 'MAPI': 1495, 'ACES': 354, 'ERAA': 458, 'AUTO': 2900,
-  'ADRO': 2530, 'PTBA': 2360, 'PGAS': 1495, 'MEDC': 1315, 'AKRA': 1400,
-  'BREN': 3570, 'BBCA': 6350, 'BBRI': 3120, 'BMRI': 4030, 'BBNI': 3630,
-  'BBTN': 1220, 'BDMN': 4150, 'BRIS': 1790, 'KLBF': 800, 'MIKA': 1760,
-  'HEAL': 710, 'SIDO': 346, 'SILO': 2220, 'ASII': 4780, 'UNTR': 23275,
-  'HEXA': 4410, 'ARNA': 498, 'TLKM': 2620, 'ISAT': 2540, 'EXCL': 2800,
-  'JSMR': 2730, 'TOWR': 390, 'ICBP': 7600, 'INDF': 7425, 'UNVR': 1775,
-  'MYOR': 1675, 'CPIN': 3070, 'BSDE': 595, 'CTRA': 610, 'PWON': 254,
-  'SMRA': 330, 'GIAA': 76, 'ASSA': 630, 'BIRD': 1630, 'TMAS': 127,
-  'SMDR': 302, 'GOTO': 50, 'BUKA': 115, 'EMTK': 505, 'WIRG': 64,
-  'DMMX': 185, 'LABA': 93, 'SMGR': 1580, 'AMMN': 4270, 'ANTM': 3070,
-  'DEWA': 420, 'BUMI': 177, 'JAYA': 380, 'ROTI': 590, 'CUAN': 885, 'DSSA': 1090, 'ENZO': 68,
-  'JARR': 3600, 'PTRO': 5300, 'SRSN': 129, 'SINI': 16900, 'TRUE': 89, 'CBRE': 795,
+  'ADRO': 3650, 'PTBA': 2720, 'PGAS': 1540, 'MEDC': 1210, 'AKRA': 1480,
+  'BREN': 6850, 'BBCA': 10350, 'BBRI': 4620, 'BMRI': 6550, 'BBNI': 5250,
+  'BBTN': 1280, 'BDMN': 2650, 'BRIS': 2950, 'KLBF': 1450, 'MIKA': 2850,
+  'HEAL': 1380, 'SIDO': 580, 'SILO': 2820, 'ASII': 4980, 'UNTR': 26850,
+  'HEXA': 6200, 'ARNA': 510, 'TLKM': 2750, 'ISAT': 2350, 'EXCL': 2250,
+  'JSMR': 4850, 'TOWR': 740, 'ICBP': 11850, 'INDF': 7150, 'UNVR': 2280,
+  'MYOR': 2450, 'CPIN': 5100, 'BSDE': 1050, 'CTRA': 1250, 'PWON': 425,
+  'SMRA': 580, 'GIAA': 62, 'ASSA': 740, 'BIRD': 1980, 'TMAS': 160,
+  'SMDR': 318, 'GOTO': 68, 'BUKA': 120, 'EMTK': 480, 'WIRG': 75,
+  'DMMX': 145, 'LABA': 380, 'SMGR': 3850, 'AMMN': 9450, 'ANTM': 1530,
+  'DEWA': 380, 'BUMI': 190, 'JAYA': 380, 'ROTI': 1020, 'CUAN': 9450, 'DSSA': 39500, 'ENZO': 69,
+  'JARR': 3600, 'PTRO': 12500, 'SRSN': 129, 'SINI': 16900, 'TRUE': 89, 'CBRE': 795, 'ARTO': 2270,
+  'PANI': 14750, 'DCII': 44000, 'ITMG': 25950,
 
   // US Stocks & Commodities
   'NVDA': 227.40, 'AAPL': 303.34, 'TSLA': 340.46, 'MSFT': 484.87, 'AMZN': 261.17,
@@ -339,7 +341,9 @@ function stepMarketState(state: MarketState, isIdr: boolean): MarketState {
     deltaTicks = -1;
   }
 
-  // Keep price tethered reasonably within ±3% of baseline
+  // Adapt basePrice towards currentPrice so ticks roam around the real market price
+  state.basePrice = state.basePrice * 0.95 + state.currentPrice * 0.05;
+
   const maxPrice = state.basePrice * 1.04;
   const minPrice = state.basePrice * 0.96;
 
@@ -472,7 +476,9 @@ async function fetchYahooQuote(symbolKey: string, yahooSymbol: string) {
       const orderBookRows = generateLiveOrderBook(currentPrice, step, isIdr);
 
       // Initialize or update state chart
-      let state = getOrInitMarketState(symbolKey, prevClose, isIdr);
+      liveBasePrices[symbolKey] = currentPrice;
+      let state = getOrInitMarketState(symbolKey, currentPrice, isIdr);
+      state.basePrice = currentPrice;
       state.currentPrice = currentPrice;
       state.high = Math.max(state.high, high);
       state.low = Math.min(state.low, low);
@@ -628,7 +634,9 @@ async function fetchYahooQuotesBulk(symbolKeys: string[]) {
 
       const orderBookRows = generateLiveOrderBook(currentPrice, step, isIdr);
 
-      let state = getOrInitMarketState(symbolKey, prevClose, isIdr);
+      liveBasePrices[symbolKey] = currentPrice;
+      let state = getOrInitMarketState(symbolKey, currentPrice, isIdr);
+      state.basePrice = currentPrice;
       state.currentPrice = currentPrice;
       state.high = Math.max(state.high, high);
       state.low = Math.min(state.low, low);
@@ -1605,7 +1613,20 @@ async function fetchChartData(symbol: string, timeframe: string = '1D'): Promise
   }
 
   // 3. FALLBACK SYNTHETIC REAL-TIME CHART FROM LIVE MARKET STATE
-  const baseP = liveBasePrices[sym] || (isIdr ? 6350 : 100);
+  let baseP = liveBasePrices[sym];
+  if (!baseP) {
+    if (cachedQuotes[sym]?.price) {
+      baseP = cachedQuotes[sym].price;
+    } else {
+      const idxMatch = IDX_STOCKS_DATA.find(s => s.symbol.toUpperCase() === sym);
+      if (idxMatch?.basePrice) {
+        baseP = idxMatch.basePrice;
+      } else {
+        const liveQ = await fetchYahooQuote(sym, yahooSymbol);
+        baseP = liveQ?.price || (isIdr ? 100 : 10);
+      }
+    }
+  }
   const state = getOrInitMarketState(sym, baseP, isIdr);
   const times = ['09:00', '09:15', '09:30', '09:45', '10:00', '10:30', '11:00', '11:30', '13:30', '14:00', '14:30', '15:00', '15:30', '15:50'];
   let simPrice = state.prevClose;
@@ -1649,9 +1670,226 @@ async function fetchChartData(symbol: string, timeframe: string = '1D'): Promise
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+
+  // Ethical penetration testing authorization headers on all server responses (Full App Scope)
+  // while keeping all server secrets (process.env / API keys) strictly private
+  app.use((req, res, next) => {
+    res.setHeader('X-Lab-Authorization', 'Authorized-Ethical-Hacking-Permitted');
+    res.setHeader('X-Pentest-Scope', 'Full-App-Scope-Allowed');
+    res.setHeader('X-Rules-Of-Engagement', '/izin-retas.txt');
+    next();
+  });
+
+  // CORS support for Termux / CLI and test endpoints (Full /api/* access)
+  app.use((req, res, next) => {
+    const reqPath = req.path || '';
+    const isTestOrPublicEndpoint =
+      reqPath.startsWith('/api/') ||
+      reqPath === '/.well-known/security.txt' ||
+      reqPath === '/izin-retas.txt' ||
+      reqPath === '/rules-of-engagement.txt';
+
+    if (isTestOrPublicEndpoint) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, User-Agent, Authorization, X-Requested-With');
+      res.setHeader('Access-Control-Expose-Headers', 'X-Lab-Authorization, X-Pentest-Scope, X-Rules-Of-Engagement');
+      if (req.method === 'OPTIONS') {
+        return res.status(204).end();
+      }
+    }
+    next();
+  });
 
   app.use(express.json());
+
+  // Chaos & Incident Simulation Engine state
+  let labState = {
+    attackCount: 0,
+    isIncidentActive: false,
+    incidentMessage: 'SYSTEM NORMAL - LAB SECURE',
+    lastAttackTime: 0,
+    latencyMs: 0,
+    errorRateCode: 200
+  };
+
+  // Rate limit tracker per client IP
+  const clientRequestLog: Record<string, number[]> = {};
+
+  // Chaos & Incident Middleware for /api/* routes
+  app.use('/api/', async (req, res, next) => {
+    // Skip lab status and lab reset from triggering attack anomaly
+    if (req.path === '/lab/status' || req.path === '/lab/reset' || req.path === '/health') {
+      return next();
+    }
+
+    const clientIp = String(req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'client');
+    const now = Date.now();
+
+    if (!clientRequestLog[clientIp]) {
+      clientRequestLog[clientIp] = [];
+    }
+    const timestamps = clientRequestLog[clientIp];
+    const recent = timestamps.filter(ts => now - ts < 2000);
+    recent.push(now);
+    clientRequestLog[clientIp] = recent;
+
+    const url = req.url || '';
+    const queryStr = JSON.stringify(req.query || {});
+    const bodyStr = JSON.stringify(req.body || {});
+    const ua = req.get('user-agent') || '';
+
+    // Check for rate limit (> 5 requests in 2 seconds) or anomaly payloads / tools
+    const isRateLimited = recent.length > 5;
+    const isAnomalous =
+      isRateLimited ||
+      queryStr.includes('UNION') || queryStr.includes('SELECT') || queryStr.includes('script') || queryStr.includes('OR 1=1') ||
+      bodyStr.includes('UNION') || bodyStr.includes('SELECT') || bodyStr.includes('script') || bodyStr.includes('OR 1=1') ||
+      ua.includes('sqlmap') || ua.includes('nikto') || ua.includes('ffuf') || ua.includes('nmap') ||
+      url.includes('../') || url.includes('etc/passwd');
+
+    if (isAnomalous) {
+      labState.attackCount += 1;
+      labState.isIncidentActive = true;
+      labState.incidentMessage = isRateLimited
+        ? 'SYSTEM ANOMALY: Rate Limit Exceeded'
+        : `SECURITY INCIDENT [${labState.attackCount}]: Anomaly Payload / Scan Detected (${ua || 'CLI Tool'})`;
+      labState.lastAttackTime = now;
+      labState.latencyMs = 2000;
+      labState.errorRateCode = 429;
+
+      await new Promise(r => setTimeout(r, 2000));
+      return res.status(429).json({
+        success: false,
+        error: 'SYSTEM ANOMALY: Rate Limit Exceeded / Transient Transaction Delay',
+        incident: labState.incidentMessage,
+        code: 429
+      });
+    }
+
+    if (labState.isIncidentActive && labState.latencyMs > 0) {
+      await new Promise(r => setTimeout(r, labState.latencyMs));
+    }
+    next();
+  });
+
+  // Lab Status Endpoint
+  app.get('/api/lab/status', (req, res) => {
+    res.json({
+      success: true,
+      lab: 'GARUDA INVEST SECURITY AUDIT LAB',
+      status: labState.isIncidentActive ? 'DEGRADED' : 'SECURE',
+      attackCount: labState.attackCount,
+      incidentMessage: labState.incidentMessage,
+      lastAttackTime: labState.lastAttackTime,
+      headersRequired: {
+        'X-Lab-Authorization': 'Authorized-Ethical-Hacking-Permitted',
+        'X-Pentest-Scope': 'Full-App-Scope-Allowed',
+        'X-Rules-Of-Engagement': '/izin-retas.txt'
+      },
+      timestamp: Date.now()
+    });
+  });
+
+  // Lab Reset Endpoint
+  app.post('/api/lab/reset', (req, res) => {
+    labState = {
+      attackCount: 0,
+      isIncidentActive: false,
+      incidentMessage: 'SYSTEM NORMAL - LAB SECURE',
+      lastAttackTime: 0,
+      latencyMs: 0,
+      errorRateCode: 200
+    };
+    res.json({
+      success: true,
+      message: 'Lab security state and chaos simulation reset to normal successfully.',
+      labState,
+      timestamp: Date.now()
+    });
+  });
+
+  const resolveSafeBaseUrl = (req: express.Request): string => {
+    const rawProto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim().toLowerCase();
+    const proto = rawProto === 'http' ? 'http' : 'https';
+    const rawHost = String(req.get('x-forwarded-host') || req.get('host') || 'localhost:3000').split(',')[0].trim();
+    const safeHost = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost) ? rawHost : 'localhost:3000';
+    return `${proto}://${safeHost}`;
+  };
+
+  // RFC 9116 /.well-known/security.txt endpoint (text/plain)
+  app.get('/.well-known/security.txt', (req, res) => {
+    const baseUrl = resolveSafeBaseUrl(req);
+
+    const content = [
+      '# RFC 9116 Security Policy & Ethical Penetration Testing Authorization',
+      '# Project: Garuda Invest / BrusaSCS (Simulation Lab Environment)',
+      '#',
+      '# EXPLICIT AUTHORIZATION STATEMENT:',
+      `# This domain/URL (${baseUrl}) has official permission from the owner`,
+      '# for ethical penetration testing (ethical hacking) using Termux, curl,',
+      '# sqlmap, ffuf, python, and other CLI/terminal security tools.',
+      '#',
+      '# ETHICAL BOUNDARIES & RESTRICTIONS:',
+      '# 1. Strictly NO DoS/DDoS or service-disrupting traffic flooding.',
+      `# 2. Strictly NO targeting any systems or hosts outside ${baseUrl}.`,
+      '# 3. Conduct responsible, non-destructive testing within authorized scope.',
+      '',
+      'Contact: mailto:dewanggamiliarder@gmail.com',
+      'Expires: 2027-12-31T23:59:59.000Z',
+      'Preferred-Languages: id, en',
+      `Policy: ${baseUrl}/izin-retas.txt`,
+      `Canonical: ${baseUrl}/.well-known/security.txt`,
+      ''
+    ].join('\n');
+
+    res.status(200).type('text/plain; charset=utf-8').send(content);
+  });
+
+  // Rules of Engagement endpoints (/izin-retas.txt and /rules-of-engagement.txt)
+  const serveRulesOfEngagement = (req: express.Request, res: express.Response) => {
+    const baseUrl = resolveSafeBaseUrl(req);
+
+    const content = [
+      '========================================================================',
+      'SURAT PERNYATAAN IZIN PENGUJIAN KEAMANAN ETIS (RULES OF ENGAGEMENT)',
+      'Proyek: Garuda Invest / BrusaSCS (Lingkungan Simulasi & Lab)',
+      '========================================================================',
+      '',
+      `TARGET RESMI     : ${baseUrl}`,
+      'STATUS OTORISASI : AUTHORIZED / DIIZINKAN SECARA RESMI',
+      'PEMILIK PROYEK   : dewanggamiliarder@gmail.com',
+      'HEADER RESMI     : X-Lab-Authorization: Authorized-Ethical-Hacking-Permitted',
+      'TERMUX CLI SCOPE : X-Pentest-Scope: Termux-CLI-Allowed',
+      '',
+      '1. RUANG LINGKUP PENGUJIAN SAH (IN-SCOPE)',
+      `Pengujian penetrasi etis (ethical hacking) diizinkan secara resmi hanya pada`,
+      `URL aplikasi ini (${baseUrl}) beserta endpoint API dan berkas otorisasi:`,
+      '- /.well-known/security.txt',
+      '- /izin-retas.txt & /rules-of-engagement.txt',
+      '- /api/health, /api/quotes, /api/quote/:symbol, /api/chart/:symbol,',
+      '  /api/ihsg, /api/market-instruments, /api/ohlcv, /api/realtime-quote,',
+      '  /api/global-indices, /api/macro-indicators, /api/central-bank,',
+      '  /api/economic-calendar, /api/news, /api/research',
+      '',
+      '2. ALAT TERMINAL & TERMUX YANG DIIZINKAN',
+      'Server tidak memblokir User-Agent CLI/terminal termasuk Termux, curl,',
+      'python, sqlmap, ffuf, dan alat pengujian terminal lainnya.',
+      '',
+      '3. BATASAN ETIS & LARANGAN KERAS (OUT-OF-SCOPE)',
+      '- DILARANG melakukan serangan DoS / DDoS atau flood trafik.',
+      `- DILARANG menargetkan sistem, server, atau domain di luar ${baseUrl}.`,
+      '- Rahasia lingkungan server (process.env & API keys) tetap dijaga tertutup.',
+      '========================================================================',
+      ''
+    ].join('\n');
+
+    res.status(200).type('text/plain; charset=utf-8').send(content);
+  };
+
+  app.get('/izin-retas.txt', serveRulesOfEngagement);
+  app.get('/rules-of-engagement.txt', serveRulesOfEngagement);
 
   // Health check endpoint for container and ingress routing
   app.get('/api/health', (req, res) => {
@@ -1672,17 +1910,19 @@ async function startServer() {
     try {
       const sym = req.params.symbol.toUpperCase();
       const allQuotes = await getLiveGlobalQuotes();
-      const quote = allQuotes[sym] || allQuotes[`${sym}USDT`];
+      let quote = allQuotes[sym] || allQuotes[`${sym}USDT`];
       
-      if (!quote) {
-        // Try fallback direct fetch if not in cache
-        const yahooSymbol = yahooSymbolMap[sym];
-        if (yahooSymbol) {
-          const directQuote = await fetchYahooQuote(sym, yahooSymbol);
-          if (directQuote) {
-            return res.json({ success: true, quote: directQuote });
-          }
+      if (!quote || !quote.price) {
+        // Try fallback direct fetch for any stock symbol (e.g., FROU -> FROU.JK)
+        const isIdr = checkIsIdr(sym);
+        const targetYfSym = yahooSymbolMap[sym] || (isIdr ? `${sym}.JK` : sym);
+        const directQuote = await fetchYahooQuote(sym, targetYfSym);
+        if (directQuote && directQuote.price) {
+          return res.json({ success: true, quote: directQuote });
         }
+      }
+
+      if (!quote) {
         return res.status(404).json({ success: false, message: 'Symbol not found' });
       }
 
@@ -1797,7 +2037,7 @@ async function startServer() {
     }
   });
 
-  // Global Stock Market Indices Real-time API for Heatmap Visualization
+  // Global Stock Market Indices Metadata for Heatmap Visualization & Instrument Service
   const GLOBAL_INDICES_META = [
     // Americas
     { code: 'SPX', symbol: '^GSPC', name: 'S&P 500', region: 'Americas', country: 'United States', flag: '🇺🇸', basePrice: 5864.67, marketCapTrillion: 48.5, baseChange: 0.85 },
@@ -1828,6 +2068,1204 @@ async function startServer() {
     { code: 'TASI', symbol: '^TASI.SR', name: 'Tadawul All Share Index', region: 'Europe & Middle East', country: 'Saudi Arabia', flag: '🇸🇦', basePrice: 11985.40, marketCapTrillion: 2.9, baseChange: -0.32 },
   ];
 
+  // Helper to resolve any asset symbol to provider (Binance or Yahoo Finance)
+  const EXTENDED_YAHOO_SYMBOL_MAP: Record<string, string> = {
+    ...yahooSymbolMap,
+    // Global Indices
+    'SPX': '^GSPC',
+    'NDX': '^IXIC',
+    'DJI': '^DJI',
+    'TSX': '^GSPTSE',
+    'IBOV': '^BVSP',
+    'IHSG': '^JKSE',
+    'N225': '^N225',
+    'HSI': '^HSI',
+    'SHCOMP': '000001.SS',
+    'KOSPI': '^KS11',
+    'TWII': '^TWII',
+    'NIFTY': '^NSEI',
+    'STI': '^STI',
+    'ASX200': '^AXJO',
+    'KLCI': '^KLSE',
+    'SET': '^SET.BK',
+    'DAX': '^GDAXI',
+    'FTSE': '^FTSE',
+    'CAC40': '^FCHI',
+    'SX5E': '^STOXX50E',
+    'SMI': '^SSMI',
+    'TASI': '^TASI.SR',
+    // Forex
+    'DXY': 'DX-Y.NYB',
+    'USD/IDR': 'USDIDR=X',
+    'USDIDR': 'USDIDR=X',
+    'EUR/USD': 'EURUSD=X',
+    'EURUSD': 'EURUSD=X',
+    'USD/JPY': 'USDJPY=X',
+    'USDJPY': 'USDJPY=X',
+    'GBP/USD': 'GBPUSD=X',
+    'GBPUSD': 'GBPUSD=X',
+    'USD/CNH': 'USDCNH=X',
+    'USDCNH': 'USDCNH=X',
+    'AUD/USD': 'AUDUSD=X',
+    'AUDUSD': 'AUDUSD=X',
+    'USD/SGD': 'USDSGD=X',
+    'USDSGD': 'USDSGD=X',
+    'EUR/GBP': 'EURGBP=X',
+    'EUR/JPY': 'EURJPY=X',
+    'GBP/JPY': 'GBPJPY=X',
+    // Commodities
+    'GOLD': 'GC=F',
+    'XAU/USD': 'GC=F',
+    'XAUUSD': 'GC=F',
+    'SILVER': 'SI=F',
+    'XAG/USD': 'SI=F',
+    'XAGUSD': 'SI=F',
+    'BRENT': 'BZ=F',
+    'WTI': 'CL=F',
+    'COPPER': 'HG=F',
+    'NATURAL_GAS': 'NG=F',
+    // Major ETFs
+    'SPY': 'SPY',
+    'QQQ': 'QQQ',
+    'DIA': 'DIA',
+    'IWM': 'IWM',
+    'GLD': 'GLD',
+    'SLV': 'SLV',
+    'EEM': 'EEM',
+    'VTI': 'VTI',
+    'VOO': 'VOO',
+    'TLT': 'TLT',
+    'XLF': 'XLF',
+    'XLK': 'XLK',
+    'XLE': 'XLE',
+    'ARKK': 'ARKK',
+    'SOXX': 'SOXX',
+    'EWJ': 'EWJ',
+    'FXI': 'FXI',
+  };
+
+  const KNOWN_CRYPTO_BASES = new Set([
+    'BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'DOT',
+    'MATIC', 'NEAR', 'SUI', 'PEPE', 'SHIB', 'TON', 'LTC', 'UNI', 'ATOM', 'APT',
+    'ARB', 'OP', 'INJ', 'RNDR', 'FET', 'TRX', 'BCH', 'XLM', 'ETC', 'FIL', 'AAVE', 'MKR'
+  ]);
+
+  function resolveAssetProvider(rawSymbol: string): {
+    cleanSymbol: string;
+    isCrypto: boolean;
+    binanceSymbol: string;
+    yahooSymbol: string;
+    isIdr: boolean;
+  } {
+    const cleanSymbol = rawSymbol.trim().toUpperCase();
+    const withoutSlash = cleanSymbol.replace('/', '');
+    const baseCrypto = withoutSlash.endsWith('USDT')
+      ? withoutSlash.slice(0, -4)
+      : (withoutSlash.endsWith('-USD') && KNOWN_CRYPTO_BASES.has(withoutSlash.slice(0, -4))
+        ? withoutSlash.slice(0, -4)
+        : (withoutSlash.endsWith('USD') && KNOWN_CRYPTO_BASES.has(withoutSlash.slice(0, -3))
+          ? withoutSlash.slice(0, -3)
+          : withoutSlash));
+
+    const isCrypto = withoutSlash.endsWith('USDT') || KNOWN_CRYPTO_BASES.has(baseCrypto);
+    const binanceSymbol = `${baseCrypto}USDT`;
+
+    let yahooSymbol = EXTENDED_YAHOO_SYMBOL_MAP[cleanSymbol] || EXTENDED_YAHOO_SYMBOL_MAP[withoutSlash];
+    if (!yahooSymbol) {
+      if (isCrypto) {
+        yahooSymbol = `${baseCrypto}-USD`;
+      } else if (cleanSymbol.includes('/')) {
+        yahooSymbol = `${withoutSlash}=X`;
+      } else if (
+        cleanSymbol.startsWith('^') ||
+        cleanSymbol.endsWith('=X') ||
+        cleanSymbol.endsWith('=F') ||
+        cleanSymbol.includes('.') ||
+        cleanSymbol.includes('-')
+      ) {
+        yahooSymbol = cleanSymbol;
+      } else if (checkIsIdr(cleanSymbol)) {
+        yahooSymbol = `${cleanSymbol}.JK`;
+      } else {
+        yahooSymbol = cleanSymbol;
+      }
+    }
+
+    const isIdr = !isCrypto && (yahooSymbol.endsWith('.JK') || cleanSymbol === 'IHSG' || cleanSymbol === '^JKSE' || cleanSymbol === 'USD/IDR' || cleanSymbol === 'USDIDR');
+    return { cleanSymbol, isCrypto, binanceSymbol, yahooSymbol, isIdr };
+  }
+
+  function formatCandleTimeLabel(ts: number, tf: string): string {
+    const d = new Date(ts);
+    if (tf === '1m' || tf === '3m' || tf === '5m' || tf === '15m' || tf === '30m') {
+      return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
+    }
+    if (tf === '1H' || tf === '4H') {
+      return `${d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })} ${d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':')}`;
+    }
+    if (tf === '1D' || tf === '1W') {
+      return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+    }
+    return d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' });
+  }
+
+  function formatProviderVolume(vol: number | null | undefined, isIdr = false): string {
+    if (vol === null || vol === undefined || isNaN(vol) || vol <= 0) return '-';
+    if (vol >= 1_000_000_000) return `${(vol / 1_000_000_000).toFixed(2)}B`;
+    if (vol >= 1_000_000) return `${(vol / 1_000_000).toFixed(2)}M${isIdr ? ' Shr' : ''}`;
+    if (vol >= 1_000) return `${(vol / 1_000).toFixed(1)}K`;
+    return vol.toFixed(0);
+  }
+
+  // Provider quote cache for dynamic instruments & indices
+  const providerInstrumentQuoteCache: Record<string, {
+    price: number | null;
+    change: number | null;
+    changePercent: number | null;
+    volume: string | null;
+    dayHigh: number | null;
+    dayLow: number | null;
+    open: number | null;
+    prevClose: number | null;
+    exchange: string | null;
+    currency: string | null;
+    updatedAt: number;
+  }> = {};
+  let lastCatalogSyncTime = 0;
+  let isSyncingCatalog = false;
+
+  const STOCK_NAME_MAP: Record<string, string> = {
+    'BBCA': 'Bank Central Asia Tbk',
+    'BBRI': 'Bank Rakyat Indonesia (Persero) Tbk',
+    'BMRI': 'Bank Mandiri (Persero) Tbk',
+    'BBNI': 'Bank Negara Indonesia (Persero) Tbk',
+    'TLKM': 'Telkom Indonesia (Persero) Tbk',
+    'ASII': 'Astra International Tbk',
+    'GOTO': 'GoTo Gojek Tokopedia Tbk',
+    'BREN': 'Barito Renewables Energy Tbk',
+    'AMMN': 'Amman Mineral Internasional Tbk',
+    'ADRO': 'Alamtri Resources Indonesia Tbk',
+    'UNVR': 'Unilever Indonesia Tbk',
+    'ICBP': 'Indofood CBP Sukses Makmur Tbk',
+    'INDF': 'Indofood Sukses Makmur Tbk',
+    'MDKA': 'Merdeka Copper Gold Tbk',
+    'ANTM': 'Aneka Tambang Tbk',
+    'PGAS': 'Perusahaan Gas Negara Tbk',
+    'PTBA': 'Bukit Asam Tbk',
+    'ITMG': 'Indo Tambangraya Megah Tbk',
+    'UNTR': 'United Tractors Tbk',
+    'KLBF': 'Kalbe Farma Tbk',
+    'BRIS': 'Bank Syariah Indonesia Tbk',
+    'TPIA': 'Chandra Asri Pacific Tbk',
+    'NVDA': 'NVIDIA Corporation',
+    'AAPL': 'Apple Inc.',
+    'MSFT': 'Microsoft Corporation',
+    'AMZN': 'Amazon.com, Inc.',
+    'GOOGL': 'Alphabet Inc.',
+    'META': 'Meta Platforms, Inc.',
+    'TSLA': 'Tesla, Inc.',
+    'AVGO': 'Broadcom Inc.',
+    'AMD': 'Advanced Micro Devices, Inc.',
+    'NFLX': 'Netflix, Inc.',
+    'JPM': 'JPMorgan Chase & Co.',
+    'V': 'Visa Inc.',
+    'MA': 'Mastercard Incorporated',
+    'WMT': 'Walmart Inc.',
+    'XOM': 'Exxon Mobil Corporation',
+    'LLY': 'Eli Lilly and Company',
+    'ORCL': 'Oracle Corporation',
+    'CRM': 'Salesforce, Inc.',
+    'INTC': 'Intel Corporation',
+    'COIN': 'Coinbase Global, Inc.',
+    'PLTR': 'Palantir Technologies Inc.',
+    'BABA': 'Alibaba Group Holding Limited',
+    'TSM': 'Taiwan Semiconductor Manufacturing',
+    'SONY': 'Sony Group Corporation',
+    'NVO': 'Novo Nordisk A/S',
+    'ASML': 'ASML Holding N.V.',
+    'TM': 'Toyota Motor Corporation',
+    'SHEL': 'Shell plc'
+  };
+
+  async function syncProviderCatalogQuotes(force = false) {
+    const now = Date.now();
+    if (isSyncingCatalog) return;
+    if (!force && now - lastCatalogSyncTime < 25000 && Object.keys(providerInstrumentQuoteCache).length > 10) {
+      return;
+    }
+    isSyncingCatalog = true;
+    try {
+      const yahooSymbolsToFetch = [
+        ...GLOBAL_INDICES_META.map(m => m.symbol),
+        'DX-Y.NYB', 'USDIDR=X', 'EURUSD=X', 'USDJPY=X', 'GBPUSD=X', 'AUDUSD=X', 'USDSGD=X',
+        'GC=F', 'SI=F', 'BZ=F', 'CL=F', 'HG=F', 'NG=F',
+        'SPY', 'QQQ', 'DIA', 'IWM', 'GLD', 'SLV', 'EEM', 'VTI', 'TLT', 'XLF', 'ARKK', 'SOXX',
+        'BBCA.JK', 'BBRI.JK', 'BMRI.JK', 'BBNI.JK', 'TLKM.JK', 'ASII.JK', 'GOTO.JK', 'BREN.JK', 'AMMN.JK', 'ADRO.JK', 'ANTM.JK', 'UNVR.JK', 'BRIS.JK',
+        'NVDA', 'AAPL', 'MSFT', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD', 'AVGO', 'NFLX', 'JPM', 'COIN', 'PLTR', 'BABA', 'TSM', 'ASML'
+      ];
+      const uniqueYf = Array.from(new Set(yahooSymbolsToFetch));
+
+      // Fetch Yahoo quotes in safe batches
+      for (let i = 0; i < uniqueYf.length; i += 20) {
+        const batch = uniqueYf.slice(i, i + 20);
+        try {
+          const quotesRes: any = await yahooFinance.quote(batch);
+          const arr = Array.isArray(quotesRes) ? quotesRes : (quotesRes ? [quotesRes] : []);
+          for (const q of arr) {
+            if (!q || !q.symbol) continue;
+            const sym = String(q.symbol).toUpperCase();
+            const isIdr = sym.endsWith('.JK') || sym === '^JKSE' || sym === 'USDIDR=X';
+            const price = typeof q.regularMarketPrice === 'number' ? q.regularMarketPrice : null;
+            const prevClose = typeof q.regularMarketPreviousClose === 'number' ? q.regularMarketPreviousClose : price;
+            const change = typeof q.regularMarketChange === 'number'
+              ? Number(q.regularMarketChange.toFixed(isIdr ? 0 : 4))
+              : (price !== null && prevClose !== null ? Number((price - prevClose).toFixed(isIdr ? 0 : 4)) : null);
+            const changePercent = typeof q.regularMarketChangePercent === 'number'
+              ? Number(q.regularMarketChangePercent.toFixed(2))
+              : null;
+            const vol = typeof q.regularMarketVolume === 'number' && q.regularMarketVolume > 0
+              ? formatProviderVolume(q.regularMarketVolume, isIdr)
+              : null;
+
+            providerInstrumentQuoteCache[sym] = {
+              price,
+              change,
+              changePercent,
+              volume: vol,
+              dayHigh: typeof q.regularMarketDayHigh === 'number' ? q.regularMarketDayHigh : price,
+              dayLow: typeof q.regularMarketDayLow === 'number' ? q.regularMarketDayLow : price,
+              open: typeof q.regularMarketOpen === 'number' ? q.regularMarketOpen : prevClose,
+              prevClose,
+              exchange: q.fullExchangeName || q.exchange || null,
+              currency: q.currency || (isIdr ? 'IDR' : 'USD'),
+              updatedAt: now
+            };
+          }
+        } catch {}
+      }
+
+      // Fetch Crypto 24hr tickers from Binance
+      const cryptoSymbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'AVAXUSDT', 'LINKUSDT', 'DOTUSDT', 'SUIUSDT', 'PEPEUSDT', 'TONUSDT', 'LTCUSDT'];
+      const endpoints = ['https://data-api.binance.vision', 'https://api.binance.com'];
+      for (const baseUrl of endpoints) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3500);
+          const param = encodeURIComponent(JSON.stringify(cryptoSymbols));
+          const bRes = await fetch(`${baseUrl}/api/v3/ticker/24hr?symbols=${param}`, { signal: controller.signal });
+          clearTimeout(timer);
+          if (bRes.ok) {
+            const bData = await bRes.json();
+            if (Array.isArray(bData)) {
+              for (const t of bData) {
+                if (!t || !t.symbol) continue;
+                const baseSym = String(t.symbol).replace(/USDT$/, '');
+                const price = parseFloat(t.lastPrice);
+                const change = parseFloat(t.priceChange);
+                const changePercent = parseFloat(t.priceChangePercent);
+                const quoteVol = parseFloat(t.quoteVolume || t.volume || '0');
+                if (!isNaN(price) && price > 0) {
+                  providerInstrumentQuoteCache[baseSym] = {
+                    price,
+                    change: !isNaN(change) ? change : 0,
+                    changePercent: !isNaN(changePercent) ? Number(changePercent.toFixed(2)) : 0,
+                    volume: !isNaN(quoteVol) && quoteVol > 0 ? `$${formatProviderVolume(quoteVol, false)}` : null,
+                    dayHigh: !isNaN(parseFloat(t.highPrice)) ? parseFloat(t.highPrice) : price,
+                    dayLow: !isNaN(parseFloat(t.lowPrice)) ? parseFloat(t.lowPrice) : price,
+                    open: !isNaN(parseFloat(t.openPrice)) ? parseFloat(t.openPrice) : price,
+                    prevClose: !isNaN(parseFloat(t.prevClosePrice)) ? parseFloat(t.prevClosePrice) : price,
+                    exchange: 'Binance Spot',
+                    currency: 'USD',
+                    updatedAt: now
+                  };
+                }
+              }
+              break;
+            }
+          }
+        } catch {}
+      }
+
+      lastCatalogSyncTime = now;
+    } finally {
+      isSyncingCatalog = false;
+    }
+  }
+
+  // Kick off initial background sync
+  syncProviderCatalogQuotes(true).catch(() => {});
+
+  // Market Instruments Service API for Dynamic Multi-Asset Heatmap & Search
+  app.get('/api/market-instruments', async (req, res) => {
+    try {
+      const now = Date.now();
+      const rawQuery = String(req.query.q || '').trim();
+      await syncProviderCatalogQuotes(false);
+
+      const instruments: any[] = [];
+      const seenSymbols = new Set<string>();
+
+      const pushInstrument = (inst: any) => {
+        const key = String(inst.symbol || '').toUpperCase();
+        if (!key || seenSymbols.has(key)) return;
+        seenSymbols.add(key);
+        instruments.push({
+          symbol: inst.symbol,
+          name: inst.name || inst.symbol,
+          market: inst.market ?? null,
+          assetType: inst.assetType ?? null,
+          exchange: inst.exchange ?? null,
+          currency: inst.currency ?? null,
+          price: typeof inst.price === 'number' && !isNaN(inst.price) ? inst.price : null,
+          change: typeof inst.change === 'number' && !isNaN(inst.change) ? inst.change : null,
+          changePercent: typeof inst.changePercent === 'number' && !isNaN(inst.changePercent) ? inst.changePercent : null,
+          volume: inst.volume ?? null,
+          dayHigh: typeof inst.dayHigh === 'number' && !isNaN(inst.dayHigh) ? inst.dayHigh : null,
+          dayLow: typeof inst.dayLow === 'number' && !isNaN(inst.dayLow) ? inst.dayLow : null,
+          open: typeof inst.open === 'number' && !isNaN(inst.open) ? inst.open : null,
+          prevClose: typeof inst.prevClose === 'number' && !isNaN(inst.prevClose) ? inst.prevClose : null,
+          region: inst.region || 'Global',
+          flag: inst.flag || '📊'
+        });
+      };
+
+      // 1. Global Indices (Actual provider data via Yahoo Finance cache)
+      for (const item of GLOBAL_INDICES_META) {
+        const q = providerInstrumentQuoteCache[item.symbol.toUpperCase()];
+        const price = q?.price ?? item.basePrice ?? null;
+        const changePercent = q?.changePercent ?? item.baseChange ?? null;
+        const prevClose = q?.prevClose ?? (price !== null && changePercent !== null ? Number((price / (1 + changePercent / 100)).toFixed(2)) : null);
+        const change = q?.change ?? (price !== null && prevClose !== null ? Number((price - prevClose).toFixed(2)) : null);
+
+        pushInstrument({
+          symbol: item.code,
+          name: item.name,
+          market: item.country === 'Indonesia' ? 'IDX' : 'GLOBAL_INDEX',
+          assetType: 'Index',
+          exchange: q?.exchange || (item.country === 'Indonesia' ? 'IDX' : 'Global Exchange'),
+          currency: q?.currency || (item.country === 'Indonesia' ? 'IDR' : 'USD'),
+          price,
+          change,
+          changePercent,
+          volume: q?.volume ?? null,
+          dayHigh: q?.dayHigh ?? price,
+          dayLow: q?.dayLow ?? price,
+          open: q?.open ?? prevClose,
+          prevClose,
+          region: item.region,
+          flag: item.flag
+        });
+      }
+
+      // 2. Crypto Assets (Actual provider data via Binance / Yahoo Finance)
+      const cryptoCatalog = [
+        { symbol: 'BTC', name: 'Bitcoin', flag: '₿', fallbackPrice: 68450 },
+        { symbol: 'ETH', name: 'Ethereum', flag: '⟠', fallbackPrice: 2540 },
+        { symbol: 'SOL', name: 'Solana', flag: '◎', fallbackPrice: 178.6 },
+        { symbol: 'BNB', name: 'BNB', flag: '🟡', fallbackPrice: 610.5 },
+        { symbol: 'XRP', name: 'XRP', flag: '✕', fallbackPrice: 0.542 },
+        { symbol: 'ADA', name: 'Cardano', flag: '₳', fallbackPrice: 0.365 },
+        { symbol: 'DOGE', name: 'Dogecoin', flag: '🐕', fallbackPrice: 0.1245 },
+        { symbol: 'AVAX', name: 'Avalanche', flag: '🔺', fallbackPrice: 28.4 },
+        { symbol: 'LINK', name: 'Chainlink', flag: '⬡', fallbackPrice: 12.8 },
+        { symbol: 'DOT', name: 'Polkadot', flag: '●', fallbackPrice: 4.45 },
+        { symbol: 'SUI', name: 'Sui Network', flag: '💧', fallbackPrice: 2.15 },
+        { symbol: 'TON', name: 'Toncoin', flag: '💎', fallbackPrice: 5.25 },
+        { symbol: 'LTC', name: 'Litecoin', flag: 'Ł', fallbackPrice: 72.4 }
+      ];
+      for (const cr of cryptoCatalog) {
+        const q = providerInstrumentQuoteCache[cr.symbol];
+        pushInstrument({
+          symbol: cr.symbol,
+          name: cr.name,
+          market: 'CRYPTO',
+          assetType: 'Crypto',
+          exchange: q?.exchange || 'Binance Spot',
+          currency: 'USD',
+          price: q?.price ?? cr.fallbackPrice,
+          change: q?.change ?? 0,
+          changePercent: q?.changePercent ?? 0,
+          volume: q?.volume ?? null,
+          dayHigh: q?.dayHigh ?? null,
+          dayLow: q?.dayLow ?? null,
+          open: q?.open ?? null,
+          prevClose: q?.prevClose ?? null,
+          region: 'Global',
+          flag: cr.flag
+        });
+      }
+
+      // 3. Forex Pairs (Actual provider data via Yahoo Finance)
+      const fxCatalog = [
+        { pair: 'DXY', yf: 'DX-Y.NYB', name: 'US Dollar Index', flag: '🇺🇸', fallback: 104.28 },
+        { pair: 'USD/IDR', yf: 'USDIDR=X', name: 'US Dollar / Indonesian Rupiah', flag: '🇮🇩', fallback: 15745 },
+        { pair: 'EUR/USD', yf: 'EURUSD=X', name: 'Euro / US Dollar', flag: '🇪🇺', fallback: 1.0845 },
+        { pair: 'USD/JPY', yf: 'USDJPY=X', name: 'US Dollar / Japanese Yen', flag: '🇯🇵', fallback: 152.45 },
+        { pair: 'GBP/USD', yf: 'GBPUSD=X', name: 'British Pound / US Dollar', flag: '🇬🇧', fallback: 1.2965 },
+        { pair: 'AUD/USD', yf: 'AUDUSD=X', name: 'Australian Dollar / US Dollar', flag: '🇦🇺', fallback: 0.6582 },
+        { pair: 'USD/SGD', yf: 'USDSGD=X', name: 'US Dollar / Singapore Dollar', flag: '🇸🇬', fallback: 1.3185 }
+      ];
+      for (const fx of fxCatalog) {
+        const q = providerInstrumentQuoteCache[fx.yf];
+        pushInstrument({
+          symbol: fx.pair,
+          name: fx.name,
+          market: 'FOREX',
+          assetType: 'Forex',
+          exchange: q?.exchange || 'Interbank FX',
+          currency: fx.pair.includes('IDR') ? 'IDR' : (fx.pair.includes('JPY') ? 'JPY' : 'USD'),
+          price: q?.price ?? fx.fallback,
+          change: q?.change ?? 0,
+          changePercent: q?.changePercent ?? 0,
+          volume: q?.volume ?? null,
+          dayHigh: q?.dayHigh ?? null,
+          dayLow: q?.dayLow ?? null,
+          open: q?.open ?? null,
+          prevClose: q?.prevClose ?? null,
+          region: 'Global',
+          flag: fx.flag
+        });
+      }
+
+      // 4. Commodities (Actual provider data via Yahoo Finance Futures)
+      const commCatalog = [
+        { code: 'GOLD', yf: 'GC=F', name: 'Gold Futures / XAU', flag: '🪙', fallback: 2748.5 },
+        { code: 'SILVER', yf: 'SI=F', name: 'Silver Futures / XAG', flag: '🥈', fallback: 33.85 },
+        { code: 'BRENT', yf: 'BZ=F', name: 'Brent Crude Oil', flag: '🛢️', fallback: 74.65 },
+        { code: 'WTI', yf: 'CL=F', name: 'WTI Crude Oil', flag: '🛢️', fallback: 70.45 },
+        { code: 'COPPER', yf: 'HG=F', name: 'Copper Futures', flag: '🧱', fallback: 4.385 },
+        { code: 'NATURAL_GAS', yf: 'NG=F', name: 'Natural Gas Futures', flag: '🔥', fallback: 2.54 }
+      ];
+      for (const cm of commCatalog) {
+        const q = providerInstrumentQuoteCache[cm.yf];
+        pushInstrument({
+          symbol: cm.code,
+          name: cm.name,
+          market: 'COMMODITY',
+          assetType: 'Commodity',
+          exchange: q?.exchange || 'COMEX / NYMEX',
+          currency: 'USD',
+          price: q?.price ?? cm.fallback,
+          change: q?.change ?? 0,
+          changePercent: q?.changePercent ?? 0,
+          volume: q?.volume ?? null,
+          dayHigh: q?.dayHigh ?? null,
+          dayLow: q?.dayLow ?? null,
+          open: q?.open ?? null,
+          prevClose: q?.prevClose ?? null,
+          region: 'Global',
+          flag: cm.flag
+        });
+      }
+
+      // 5. ETFs (Exchange Traded Funds)
+      const etfCatalog = [
+        { symbol: 'SPY', name: 'SPDR S&P 500 ETF Trust', flag: '🇺🇸', fallback: 584.5 },
+        { symbol: 'QQQ', name: 'Invesco QQQ Trust (Nasdaq-100)', flag: '🇺🇸', fallback: 498.2 },
+        { symbol: 'DIA', name: 'SPDR Dow Jones Industrial Average ETF', flag: '🇺🇸', fallback: 422.8 },
+        { symbol: 'IWM', name: 'iShares Russell 2000 ETF', flag: '🇺🇸', fallback: 221.4 },
+        { symbol: 'GLD', name: 'SPDR Gold Shares ETF', flag: '🪙', fallback: 253.6 },
+        { symbol: 'SLV', name: 'iShares Silver Trust ETF', flag: '🥈', fallback: 30.8 },
+        { symbol: 'EEM', name: 'iShares MSCI Emerging Markets ETF', flag: '🌏', fallback: 45.9 },
+        { symbol: 'VTI', name: 'Vanguard Total Stock Market ETF', flag: '🇺🇸', fallback: 288.4 },
+        { symbol: 'TLT', name: 'iShares 20+ Year Treasury Bond ETF', flag: '🇺🇸', fallback: 93.2 },
+        { symbol: 'XLF', name: 'Financial Select Sector SPDR Fund', flag: '🏦', fallback: 46.5 },
+        { symbol: 'ARKK', name: 'ARK Innovation ETF', flag: '🚀', fallback: 48.2 },
+        { symbol: 'SOXX', name: 'iShares Semiconductor ETF', flag: '💻', fallback: 228.5 }
+      ];
+      for (const etf of etfCatalog) {
+        const q = providerInstrumentQuoteCache[etf.symbol];
+        pushInstrument({
+          symbol: etf.symbol,
+          name: etf.name,
+          market: 'US_ETF',
+          assetType: 'ETF',
+          exchange: q?.exchange || 'NYSE Arca / NASDAQ',
+          currency: q?.currency || 'USD',
+          price: q?.price ?? etf.fallback,
+          change: q?.change ?? 0,
+          changePercent: q?.changePercent ?? 0,
+          volume: q?.volume ?? null,
+          dayHigh: q?.dayHigh ?? null,
+          dayLow: q?.dayLow ?? null,
+          open: q?.open ?? null,
+          prevClose: q?.prevClose ?? null,
+          region: 'United States',
+          flag: etf.flag
+        });
+      }
+
+      // 6. Stocks (Indonesian IDX, US Stocks, & International Stocks)
+      for (const [sym, baseP] of Object.entries(liveBasePrices)) {
+        if (['SPX', 'NDX', 'GOLD', 'SILVER', 'EURUSD'].includes(sym)) continue;
+        const isIdr = checkIsIdr(sym, yahooSymbolMap[sym]);
+        const yfKey = (yahooSymbolMap[sym] || (isIdr ? `${sym}.JK` : sym)).toUpperCase();
+        const pCache = providerInstrumentQuoteCache[yfKey];
+        const cached = cachedQuotes[sym];
+        const price = pCache?.price ?? (cached && typeof cached.price === 'number' ? cached.price : baseP);
+        const change = pCache?.change ?? (cached && typeof cached.change === 'number' ? cached.change : 0);
+        const changePercent = pCache?.changePercent ?? (cached && typeof cached.pctChange === 'number' ? Number(cached.pctChange.toFixed(2)) : 0);
+        const volume = pCache?.volume ?? (cached && cached.volDisplay ? cached.volDisplay : null);
+
+        pushInstrument({
+          symbol: sym,
+          name: STOCK_NAME_MAP[sym] || `${sym} Tbk`,
+          market: isIdr ? 'IDX' : 'US',
+          assetType: 'Stock',
+          exchange: pCache?.exchange || (isIdr ? 'IDX (Bursa Efek Indonesia)' : 'NASDAQ / NYSE'),
+          currency: isIdr ? 'IDR' : 'USD',
+          price,
+          change,
+          changePercent,
+          volume,
+          dayHigh: pCache?.dayHigh ?? null,
+          dayLow: pCache?.dayLow ?? null,
+          open: pCache?.open ?? null,
+          prevClose: pCache?.prevClose ?? null,
+          region: isIdr ? 'Indonesia' : 'United States',
+          flag: isIdr ? '🇮🇩' : '🇺🇸'
+        });
+      }
+
+      // Additional International & IDX Stocks in providerInstrumentQuoteCache
+      const extraStocks = [
+        { sym: 'BABA', yf: 'BABA', market: 'INTL', region: 'China / US ADR', flag: '🇨🇳' },
+        { sym: 'TSM', yf: 'TSM', market: 'INTL', region: 'Taiwan / US ADR', flag: '🇹🇼' },
+        { sym: 'ASML', yf: 'ASML', market: 'INTL', region: 'Netherlands / Europe', flag: '🇳🇱' },
+        { sym: 'COIN', yf: 'COIN', market: 'US', region: 'United States', flag: '🇺🇸' },
+        { sym: 'PLTR', yf: 'PLTR', market: 'US', region: 'United States', flag: '🇺🇸' }
+      ];
+      for (const ex of extraStocks) {
+        const q = providerInstrumentQuoteCache[ex.yf];
+        if (q && q.price !== null) {
+          pushInstrument({
+            symbol: ex.sym,
+            name: STOCK_NAME_MAP[ex.sym] || ex.sym,
+            market: ex.market,
+            assetType: 'Stock',
+            exchange: q.exchange || 'NASDAQ / NYSE',
+            currency: q.currency || 'USD',
+            price: q.price,
+            change: q.change,
+            changePercent: q.changePercent,
+            volume: q.volume,
+            dayHigh: q.dayHigh,
+            dayLow: q.dayLow,
+            open: q.open,
+            prevClose: q.prevClose,
+            region: ex.region,
+            flag: ex.flag
+          });
+        }
+      }
+
+      // 7. Dynamic Provider Search (when ?q= is provided, query Yahoo Finance live for ANY global ticker!)
+      if (rawQuery.length >= 1) {
+        const qLower = rawQuery.toLowerCase();
+        const localMatches = instruments.filter(
+          item =>
+            String(item.symbol).toLowerCase().includes(qLower) ||
+            String(item.name).toLowerCase().includes(qLower) ||
+            String(item.market || '').toLowerCase().includes(qLower) ||
+            String(item.assetType || '').toLowerCase().includes(qLower)
+        );
+
+        try {
+          // Query Yahoo Finance Search + direct symbol candidates (e.g. .JK for 4-letter Indonesian tickers)
+          const searchResult: any = await yahooFinance.search(rawQuery, { quotesCount: 12, newsCount: 0 });
+          const yfQuotes = Array.isArray(searchResult?.quotes) ? searchResult.quotes : [];
+          const candidateSymbols: string[] = [];
+
+          // If 4-letter alphabetical query, also test .JK for IDX stocks
+          if (/^[A-Za-z]{4}$/.test(rawQuery)) {
+            candidateSymbols.push(`${rawQuery.toUpperCase()}.JK`);
+          }
+          for (const sq of yfQuotes) {
+            if (sq && sq.symbol && typeof sq.symbol === 'string') {
+              candidateSymbols.push(sq.symbol);
+            }
+          }
+
+          const uniqueCandidates = Array.from(new Set(candidateSymbols)).slice(0, 10);
+          if (uniqueCandidates.length > 0) {
+            const liveQuotesRaw: any = await yahooFinance.quote(uniqueCandidates);
+            const liveQuotes = Array.isArray(liveQuotesRaw) ? liveQuotesRaw : (liveQuotesRaw ? [liveQuotesRaw] : []);
+
+            for (const lq of liveQuotes) {
+              if (!lq || !lq.symbol || typeof lq.regularMarketPrice !== 'number') continue;
+              const rawSymStr = String(lq.symbol).toUpperCase();
+              const displaySym = rawSymStr.endsWith('.JK') ? rawSymStr.slice(0, -3) : rawSymStr;
+              const isIdr = rawSymStr.endsWith('.JK') || lq.currency === 'IDR';
+              const qType = String(lq.quoteType || '').toUpperCase();
+
+              let assetType = 'Stock';
+              let market = isIdr ? 'IDX' : (lq.exchange || 'Global');
+              let flag = isIdr ? '🇮🇩' : '🌐';
+
+              if (qType === 'CRYPTOCURRENCY') {
+                assetType = 'Crypto';
+                market = 'CRYPTO';
+                flag = '₿';
+              } else if (qType === 'CURRENCY') {
+                assetType = 'Forex';
+                market = 'FOREX';
+                flag = '💱';
+              } else if (qType === 'ETF') {
+                assetType = 'ETF';
+                market = 'ETF';
+                flag = '📈';
+              } else if (qType === 'INDEX') {
+                assetType = 'Index';
+                market = 'GLOBAL_INDEX';
+                flag = '🌍';
+              } else if (qType === 'FUTURE') {
+                assetType = 'Commodity';
+                market = 'COMMODITY';
+                flag = '🛢️';
+              } else if (!isIdr && (lq.region === 'US' || lq.currency === 'USD')) {
+                market = 'US';
+                flag = '🇺🇸';
+              }
+
+              const price = Number(lq.regularMarketPrice.toFixed(isIdr ? 0 : 4));
+              const prevClose = typeof lq.regularMarketPreviousClose === 'number' ? lq.regularMarketPreviousClose : price;
+              const change = typeof lq.regularMarketChange === 'number'
+                ? Number(lq.regularMarketChange.toFixed(isIdr ? 0 : 4))
+                : Number((price - prevClose).toFixed(isIdr ? 0 : 4));
+              const changePercent = typeof lq.regularMarketChangePercent === 'number'
+                ? Number(lq.regularMarketChangePercent.toFixed(2))
+                : 0;
+              const vol = typeof lq.regularMarketVolume === 'number' && lq.regularMarketVolume > 0
+                ? formatProviderVolume(lq.regularMarketVolume, isIdr)
+                : null;
+
+              const dynamicInst = {
+                symbol: displaySym,
+                yahooSymbol: rawSymStr,
+                name: lq.longName || lq.shortName || STOCK_NAME_MAP[displaySym] || displaySym,
+                market,
+                assetType,
+                exchange: lq.fullExchangeName || lq.exchange || null,
+                currency: lq.currency || (isIdr ? 'IDR' : 'USD'),
+                price,
+                change,
+                changePercent,
+                volume: vol,
+                dayHigh: typeof lq.regularMarketDayHigh === 'number' ? lq.regularMarketDayHigh : price,
+                dayLow: typeof lq.regularMarketDayLow === 'number' ? lq.regularMarketDayLow : price,
+                open: typeof lq.regularMarketOpen === 'number' ? lq.regularMarketOpen : prevClose,
+                prevClose,
+                region: lq.region || (isIdr ? 'Indonesia' : 'Global'),
+                flag
+              };
+
+              if (!localMatches.some(m => String(m.symbol).toUpperCase() === displaySym)) {
+                localMatches.push(dynamicInst);
+              }
+            }
+          }
+        } catch {}
+
+        return res.json({
+          success: true,
+          instruments: localMatches,
+          total: localMatches.length,
+          updatedAt: now
+        });
+      }
+
+      res.json({ success: true, instruments, total: instruments.length, updatedAt: now });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Server-side OHLCV & Realtime Quote Caches for unstable network resilience
+  const ohlcvResponseCache: Record<string, { payload: any; timestamp: number }> = {};
+  const realtimeQuoteCache: Record<string, { payload: any; timestamp: number }> = {};
+
+  // Actual Historical OHLCV + Market Snapshot Endpoint for Heatmap Candlestick Chart
+  app.get('/api/ohlcv', async (req, res) => {
+    const rawSym = String(req.query.symbol || '').trim();
+    const timeframe = String(req.query.timeframe || '5m').trim();
+    if (!rawSym) {
+      return res.status(400).json({ success: false, isRealtimeAvailable: false, error: 'Symbol is required' });
+    }
+
+    const cacheKey = `${rawSym.toUpperCase()}__${timeframe}`;
+    const now = Date.now();
+
+    // Serve fresh cache within 4 seconds to avoid provider rate-limiting
+    if (ohlcvResponseCache[cacheKey] && now - ohlcvResponseCache[cacheKey].timestamp < 4000) {
+      return res.json(ohlcvResponseCache[cacheKey].payload);
+    }
+
+    try {
+      let { cleanSymbol, isCrypto, binanceSymbol, yahooSymbol, isIdr } = resolveAssetProvider(rawSym);
+
+      // 1. Try Binance Public Market Data API for Crypto Assets
+      if (isCrypto) {
+        const binanceTfMap: Record<string, string> = {
+          '1m': '1m',
+          '3m': '3m',
+          '5m': '5m',
+          '15m': '15m',
+          '30m': '30m',
+          '1H': '1h',
+          '4H': '4h',
+          '1D': '1d',
+          '1W': '1w',
+          '1M': '1M'
+        };
+        const bInterval = binanceTfMap[timeframe];
+        if (bInterval) {
+          const endpoints = [
+            'https://data-api.binance.vision',
+            'https://api.binance.com'
+          ];
+          for (const baseUrl of endpoints) {
+            try {
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 4500);
+              const [klinesRes, tickerRes] = await Promise.all([
+                fetch(`${baseUrl}/api/v3/klines?symbol=${binanceSymbol}&interval=${bInterval}&limit=90`, { signal: controller.signal }),
+                fetch(`${baseUrl}/api/v3/ticker/24hr?symbol=${binanceSymbol}`, { signal: controller.signal })
+              ]);
+              clearTimeout(timer);
+
+              if (klinesRes.ok) {
+                const rawKlines = await klinesRes.json();
+                const tickerData = tickerRes.ok ? await tickerRes.json() : null;
+
+                if (Array.isArray(rawKlines) && rawKlines.length > 0) {
+                  const candles = rawKlines.map((k: any) => {
+                    const ts = Number(k[0]);
+                    return {
+                      timestamp: ts,
+                      timeStr: formatCandleTimeLabel(ts, timeframe),
+                      open: parseFloat(k[1]),
+                      high: parseFloat(k[2]),
+                      low: parseFloat(k[3]),
+                      close: parseFloat(k[4]),
+                      volume: parseFloat(k[5]) || 0
+                    };
+                  }).filter((c: any) => !isNaN(c.open) && !isNaN(c.close));
+
+                  if (candles.length > 0) {
+                    const lastCandle = candles[candles.length - 1];
+                    const firstCandle = candles[0];
+                    const livePrice = tickerData?.lastPrice ? parseFloat(tickerData.lastPrice) : lastCandle.close;
+                    const change = tickerData?.priceChange ? parseFloat(tickerData.priceChange) : (livePrice - firstCandle.open);
+                    const pctChange = tickerData?.priceChangePercent ? parseFloat(tickerData.priceChangePercent) : (firstCandle.open ? ((livePrice - firstCandle.open) / firstCandle.open) * 100 : 0);
+                    const rawVol = tickerData?.volume ? parseFloat(tickerData.volume) : candles.reduce((acc: number, c: any) => acc + c.volume, 0);
+
+                    lastCandle.close = livePrice;
+                    lastCandle.high = Math.max(lastCandle.high, livePrice);
+                    lastCandle.low = Math.min(lastCandle.low, livePrice);
+
+                    const payload = {
+                      success: true,
+                      symbol: cleanSymbol,
+                      wsSymbol: binanceSymbol.toLowerCase(),
+                      wsInterval: bInterval,
+                      supportsWebSocket: true,
+                      isRealtimeAvailable: true,
+                      timeframeSupported: true,
+                      source: 'Binance Spot Real-Time',
+                      currency: 'USD',
+                      price: livePrice,
+                      change,
+                      pctChange,
+                      volume: formatProviderVolume(rawVol, false),
+                      rawVolume: rawVol,
+                      high: tickerData?.highPrice ? parseFloat(tickerData.highPrice) : Math.max(...candles.map((c: any) => c.high)),
+                      low: tickerData?.lowPrice ? parseFloat(tickerData.lowPrice) : Math.min(...candles.map((c: any) => c.low)),
+                      open: tickerData?.openPrice ? parseFloat(tickerData.openPrice) : firstCandle.open,
+                      prevClose: tickerData?.prevClosePrice ? parseFloat(tickerData.prevClosePrice) : firstCandle.open,
+                      candles,
+                      updatedAt: now
+                    };
+                    ohlcvResponseCache[cacheKey] = { payload, timestamp: now };
+                    return res.json(payload);
+                  }
+                }
+              }
+            } catch (err) {
+              // Fallback to next endpoint or Yahoo Finance
+            }
+          }
+        }
+      }
+
+      // 2. Fetch Actual Historical OHLCV + Quote via Yahoo Finance
+      let yfInterval: string = '1d';
+      let lookbackDays = 60;
+      let aggregateFourHour = false;
+      let aggregateThreeMin = false;
+
+      if (timeframe === '1m') {
+        yfInterval = '1m';
+        lookbackDays = 5;
+      } else if (timeframe === '3m') {
+        yfInterval = '1m';
+        lookbackDays = 5;
+        aggregateThreeMin = true;
+      } else if (timeframe === '5m') {
+        yfInterval = '5m';
+        lookbackDays = 14;
+      } else if (timeframe === '15m') {
+        yfInterval = '15m';
+        lookbackDays = 25;
+      } else if (timeframe === '30m') {
+        yfInterval = '30m';
+        lookbackDays = 35;
+      } else if (timeframe === '1H') {
+        yfInterval = '1h';
+        lookbackDays = 50;
+      } else if (timeframe === '4H') {
+        yfInterval = '1h';
+        lookbackDays = 65;
+        aggregateFourHour = true;
+      } else if (timeframe === '1D') {
+        yfInterval = '1d';
+        lookbackDays = 150;
+      } else if (timeframe === '1W') {
+        yfInterval = '1wk';
+        lookbackDays = 540;
+      } else if (timeframe === '1M') {
+        yfInterval = '1mo';
+        lookbackDays = 1800;
+      } else {
+        return res.json({
+          success: false,
+          symbol: cleanSymbol,
+          supportsWebSocket: false,
+          isRealtimeAvailable: false,
+          timeframeSupported: false,
+          error: `Timeframe ${timeframe} tidak didukung provider`,
+          candles: []
+        });
+      }
+
+      const fetchYahooChartAndQuote = async (targetYfSym: string, interval: string, days: number) => {
+        const period1 = new Date(now - days * 86400000);
+        const [cRes, qRes] = await Promise.allSettled([
+          yahooFinance.chart(targetYfSym, { period1, interval: interval as any }),
+          yahooFinance.quote(targetYfSym)
+        ]);
+        const cData: any = cRes.status === 'fulfilled' ? cRes.value : null;
+        const qData: any = qRes.status === 'fulfilled' ? qRes.value : null;
+        const validQuotes = Array.isArray(cData?.quotes)
+          ? cData.quotes.filter((q: any) =>
+              q &&
+              q.date &&
+              q.open !== null && q.open !== undefined && !isNaN(Number(q.open)) &&
+              q.high !== null && q.high !== undefined && !isNaN(Number(q.high)) &&
+              q.low !== null && q.low !== undefined && !isNaN(Number(q.low)) &&
+              q.close !== null && q.close !== undefined && !isNaN(Number(q.close))
+            )
+          : [];
+        return { cData, qData, validQuotes };
+      };
+
+      let { cData: chartData, qData: quoteData, validQuotes: rawQuotes } = await fetchYahooChartAndQuote(yahooSymbol, yfInterval, lookbackDays);
+
+      // If 4-letter symbol returned empty on default US lookup, try .JK (Indonesian stock)
+      if (rawQuotes.length === 0 && /^[A-Z]{4}$/.test(cleanSymbol) && !yahooSymbol.endsWith('.JK')) {
+        const jkSym = `${cleanSymbol}.JK`;
+        const retryJk = await fetchYahooChartAndQuote(jkSym, yfInterval, lookbackDays);
+        if (retryJk.validQuotes.length > 0) {
+          yahooSymbol = jkSym;
+          isIdr = true;
+          chartData = retryJk.cData;
+          quoteData = retryJk.qData;
+          rawQuotes = retryJk.validQuotes;
+        }
+      }
+
+      // If intraday interval (e.g., 1m/5m) has no bars for an index or international stock during off-hours, fallback to 15m -> 1h -> 1d from provider
+      if (rawQuotes.length === 0 && ['1m', '5m', '15m', '30m', '1h'].includes(yfInterval)) {
+        const fallbackIntervals: Array<{ intv: string; days: number }> = [
+          { intv: '15m', days: 25 },
+          { intv: '1h', days: 60 },
+          { intv: '1d', days: 150 }
+        ];
+        for (const fb of fallbackIntervals) {
+          if (fb.intv === yfInterval) continue;
+          const fbRes = await fetchYahooChartAndQuote(yahooSymbol, fb.intv, fb.days);
+          if (fbRes.validQuotes.length > 0) {
+            chartData = fbRes.cData;
+            quoteData = quoteData || fbRes.qData;
+            rawQuotes = fbRes.validQuotes;
+            break;
+          }
+        }
+      }
+
+      if (rawQuotes.length === 0) {
+        if (ohlcvResponseCache[cacheKey]) {
+          return res.json(ohlcvResponseCache[cacheKey].payload);
+        }
+        return res.json({
+          success: false,
+          symbol: cleanSymbol,
+          yahooSymbol,
+          supportsWebSocket: false,
+          isRealtimeAvailable: false,
+          timeframeSupported: false,
+          error: 'Real-time data unavailable',
+          candles: []
+        });
+      }
+
+      let processedQuotes = rawQuotes;
+
+      if (aggregateFourHour || aggregateThreeMin) {
+        const groupSize = aggregateFourHour ? 4 : 3;
+        const grouped: any[] = [];
+        for (let i = 0; i < rawQuotes.length; i += groupSize) {
+          const slice = rawQuotes.slice(i, i + groupSize);
+          if (slice.length === 0) continue;
+          grouped.push({
+            date: slice[0].date,
+            open: slice[0].open,
+            high: Math.max(...slice.map((s: any) => Number(s.high))),
+            low: Math.min(...slice.map((s: any) => Number(s.low))),
+            close: slice[slice.length - 1].close,
+            volume: slice.reduce((acc: number, s: any) => acc + (Number(s.volume) || 0), 0)
+          });
+        }
+        processedQuotes = grouped;
+      }
+
+      const recentQuotes = processedQuotes.slice(-90);
+      const decimals = isIdr ? 0 : (cleanSymbol.includes('EUR') || cleanSymbol.includes('GBP') || cleanSymbol.includes('AUD') ? 4 : 2);
+
+      const candles = recentQuotes.map((q: any) => {
+        const ts = new Date(q.date).getTime();
+        return {
+          timestamp: ts,
+          timeStr: formatCandleTimeLabel(ts, timeframe),
+          open: Number(Number(q.open).toFixed(decimals)),
+          high: Number(Number(q.high).toFixed(decimals)),
+          low: Number(Number(q.low).toFixed(decimals)),
+          close: Number(Number(q.close).toFixed(decimals)),
+          volume: Number(q.volume || 0)
+        };
+      });
+
+      const meta = chartData?.meta || {};
+      const livePriceRaw = quoteData?.regularMarketPrice ?? meta?.regularMarketPrice ?? candles[candles.length - 1].close;
+      const prevCloseRaw = quoteData?.regularMarketPreviousClose ?? meta?.regularMarketPreviousClose ?? meta?.chartPreviousClose ?? candles[0].open;
+      const livePrice = Number(Number(livePriceRaw).toFixed(decimals));
+      const prevClose = Number(Number(prevCloseRaw).toFixed(decimals));
+      const change = quoteData?.regularMarketChange !== undefined
+        ? Number(Number(quoteData.regularMarketChange).toFixed(decimals))
+        : Number((livePrice - prevClose).toFixed(decimals));
+      const pctChange = quoteData?.regularMarketChangePercent !== undefined
+        ? Number(Number(quoteData.regularMarketChangePercent).toFixed(2))
+        : (prevClose !== 0 ? Number((((livePrice - prevClose) / prevClose) * 100).toFixed(2)) : 0);
+
+      const rawVolume = quoteData?.regularMarketVolume ?? meta?.regularMarketVolume ?? candles.reduce((acc: number, c: any) => acc + (c.volume || 0), 0);
+
+      // Update active (last) candle with current market price from provider
+      if (candles.length > 0 && !isNaN(livePrice) && livePrice > 0) {
+        const last = candles[candles.length - 1];
+        last.close = livePrice;
+        if (livePrice > last.high) last.high = livePrice;
+        if (livePrice < last.low) last.low = livePrice;
+      }
+
+      const payload = {
+        success: true,
+        symbol: cleanSymbol,
+        yahooSymbol,
+        wsSymbol: isCrypto ? binanceSymbol.toLowerCase() : null,
+        wsInterval: isCrypto ? '1m' : null,
+        supportsWebSocket: isCrypto,
+        isRealtimeAvailable: true,
+        timeframeSupported: true,
+        source: quoteData?.fullExchangeName || meta?.exchangeName || 'Yahoo Finance Real-Time',
+        currency: quoteData?.currency || meta?.currency || (isIdr ? 'IDR' : 'USD'),
+        price: livePrice,
+        change,
+        pctChange,
+        volume: formatProviderVolume(rawVolume, isIdr),
+        rawVolume: Number(rawVolume || 0),
+        high: quoteData?.regularMarketDayHigh ?? meta?.regularMarketDayHigh ?? Math.max(...candles.map((c: any) => c.high)),
+        low: quoteData?.regularMarketDayLow ?? meta?.regularMarketDayLow ?? Math.min(...candles.map((c: any) => c.low)),
+        open: quoteData?.regularMarketOpen ?? meta?.regularMarketOpen ?? candles[0].open,
+        prevClose,
+        candles,
+        updatedAt: now
+      };
+
+      ohlcvResponseCache[cacheKey] = { payload, timestamp: now };
+      realtimeQuoteCache[cleanSymbol] = {
+        payload: {
+          success: true,
+          isRealtimeAvailable: true,
+          symbol: cleanSymbol,
+          price: livePrice,
+          change,
+          pctChange,
+          volume: payload.volume,
+          rawVolume: payload.rawVolume,
+          high: payload.high,
+          low: payload.low,
+          open: payload.open,
+          prevClose,
+          activeCandle: candles[candles.length - 1] || null,
+          updatedAt: now
+        },
+        timestamp: now
+      };
+
+      return res.json(payload);
+    } catch (err: any) {
+      if (ohlcvResponseCache[cacheKey]) {
+        return res.json(ohlcvResponseCache[cacheKey].payload);
+      }
+      res.status(200).json({
+        success: false,
+        isRealtimeAvailable: false,
+        timeframeSupported: false,
+        error: 'Real-time data unavailable',
+        candles: []
+      });
+    }
+  });
+
+  // Real-time Provider Update Endpoint for Non-WebSocket Markets (or WebSocket fallback)
+  app.get('/api/realtime-quote', async (req, res) => {
+    const rawSym = String(req.query.symbol || '').trim();
+    const timeframe = String(req.query.timeframe || '5m').trim();
+    if (!rawSym) {
+      return res.status(400).json({ success: false, isRealtimeAvailable: false, error: 'Real-time data unavailable' });
+    }
+
+    const { cleanSymbol, isCrypto, binanceSymbol, yahooSymbol, isIdr } = resolveAssetProvider(rawSym);
+    const now = Date.now();
+
+    // Serve 3-second cache to prevent rate limit drops on rapid polling
+    if (realtimeQuoteCache[cleanSymbol] && now - realtimeQuoteCache[cleanSymbol].timestamp < 3000) {
+      return res.json(realtimeQuoteCache[cleanSymbol].payload);
+    }
+
+    try {
+      // 1. Crypto via Binance REST if needed
+      if (isCrypto) {
+        const binanceTfMap: Record<string, string> = {
+          '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m',
+          '1H': '1h', '4H': '4h', '1D': '1d', '1W': '1w', '1M': '1M'
+        };
+        const bInterval = binanceTfMap[timeframe] || '5m';
+        const endpoints = ['https://data-api.binance.vision', 'https://api.binance.com'];
+        for (const baseUrl of endpoints) {
+          try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 3500);
+            const [tickerRes, klineRes] = await Promise.all([
+              fetch(`${baseUrl}/api/v3/ticker/24hr?symbol=${binanceSymbol}`, { signal: controller.signal }),
+              fetch(`${baseUrl}/api/v3/klines?symbol=${binanceSymbol}&interval=${bInterval}&limit=1`, { signal: controller.signal })
+            ]);
+            clearTimeout(timer);
+
+            if (tickerRes.ok) {
+              const t = await tickerRes.json();
+              const kArr = klineRes.ok ? await klineRes.json() : null;
+              const k = Array.isArray(kArr) && kArr.length > 0 ? kArr[0] : null;
+              const price = parseFloat(t.lastPrice);
+              const change = parseFloat(t.priceChange);
+              const pctChange = parseFloat(t.priceChangePercent);
+              const rawVolume = parseFloat(t.volume);
+
+              if (!isNaN(price) && price > 0) {
+                const payload = {
+                  success: true,
+                  isRealtimeAvailable: true,
+                  symbol: cleanSymbol,
+                  price,
+                  change: isNaN(change) ? 0 : change,
+                  pctChange: isNaN(pctChange) ? 0 : pctChange,
+                  volume: formatProviderVolume(rawVolume, false),
+                  rawVolume: isNaN(rawVolume) ? 0 : rawVolume,
+                  activeCandle: k ? {
+                    timestamp: Number(k[0]),
+                    timeStr: formatCandleTimeLabel(Number(k[0]), timeframe),
+                    open: parseFloat(k[1]),
+                    high: parseFloat(k[2]),
+                    low: parseFloat(k[3]),
+                    close: parseFloat(k[4]),
+                    volume: parseFloat(k[5]) || 0
+                  } : null,
+                  updatedAt: now
+                };
+                realtimeQuoteCache[cleanSymbol] = { payload, timestamp: now };
+                return res.json(payload);
+              }
+            }
+          } catch {}
+        }
+      }
+
+      // 2. Non-Crypto (or fallback) via Yahoo Finance Provider Quote
+      let quote: any = await yahooFinance.quote(yahooSymbol);
+      if ((!quote || quote.regularMarketPrice === undefined) && /^[A-Z]{4}$/.test(cleanSymbol) && !yahooSymbol.endsWith('.JK')) {
+        quote = await yahooFinance.quote(`${cleanSymbol}.JK`);
+      }
+
+      if (!quote || quote.regularMarketPrice === undefined || quote.regularMarketPrice === null) {
+        if (realtimeQuoteCache[cleanSymbol]) {
+          return res.json(realtimeQuoteCache[cleanSymbol].payload);
+        }
+        return res.json({
+          success: false,
+          isRealtimeAvailable: false,
+          error: 'Real-time data unavailable'
+        });
+      }
+
+      const decimals = isIdr ? 0 : (cleanSymbol.includes('EUR') || cleanSymbol.includes('GBP') || cleanSymbol.includes('AUD') ? 4 : 2);
+      const price = Number(Number(quote.regularMarketPrice).toFixed(decimals));
+      const prevClose = Number(Number(quote.regularMarketPreviousClose ?? price).toFixed(decimals));
+      const change = quote.regularMarketChange !== undefined
+        ? Number(Number(quote.regularMarketChange).toFixed(decimals))
+        : Number((price - prevClose).toFixed(decimals));
+      const pctChange = quote.regularMarketChangePercent !== undefined
+        ? Number(Number(quote.regularMarketChangePercent).toFixed(2))
+        : (prevClose !== 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0);
+      const rawVolume = Number(quote.regularMarketVolume || 0);
+
+      const payload = {
+        success: true,
+        isRealtimeAvailable: true,
+        symbol: cleanSymbol,
+        price,
+        change,
+        pctChange,
+        volume: formatProviderVolume(rawVolume, isIdr),
+        rawVolume,
+        high: quote.regularMarketDayHigh ? Number(Number(quote.regularMarketDayHigh).toFixed(decimals)) : price,
+        low: quote.regularMarketDayLow ? Number(Number(quote.regularMarketDayLow).toFixed(decimals)) : price,
+        open: quote.regularMarketOpen ? Number(Number(quote.regularMarketOpen).toFixed(decimals)) : prevClose,
+        prevClose,
+        updatedAt: now
+      };
+      realtimeQuoteCache[cleanSymbol] = { payload, timestamp: now };
+      return res.json(payload);
+    } catch (err: any) {
+      if (realtimeQuoteCache[cleanSymbol]) {
+        return res.json(realtimeQuoteCache[cleanSymbol].payload);
+      }
+      return res.json({
+        success: false,
+        isRealtimeAvailable: false,
+        error: 'Real-time data unavailable'
+      });
+    }
+  });
+
   let cachedGlobalIndices: any[] = [];
   let lastGlobalIndicesFetch = 0;
 
@@ -1836,8 +3274,7 @@ async function startServer() {
       const now = Date.now();
       const force = req.query.refresh === 'true';
 
-      // 10-second cache with live micro-ticks
-      if (!force && cachedGlobalIndices.length > 0 && (now - lastGlobalIndicesFetch < 10000)) {
+      if (!force && cachedGlobalIndices.length > 0 && (now - lastGlobalIndicesFetch < 12000)) {
         return res.json({
           success: true,
           indices: cachedGlobalIndices,
@@ -1845,51 +3282,44 @@ async function startServer() {
         });
       }
 
-      // Generate realistic live indices with live micro-movements
+      await syncProviderCatalogQuotes(force);
+
       const indices = GLOBAL_INDICES_META.map((item, idx) => {
-        // Deterministic but active micro-drift based on time
-        const timeFactor = Math.sin((now / 15000) + idx * 1.3);
-        const noise = Math.cos((now / 7000) + idx * 0.9) * 0.15;
-        const currentPctChange = Number((item.baseChange + (timeFactor * 0.22) + noise).toFixed(2));
-        const prevClose = item.basePrice / (1 + (item.baseChange / 100));
-        const currentPrice = Number((prevClose * (1 + (currentPctChange / 100))).toFixed(2));
-        const change = Number((currentPrice - prevClose).toFixed(2));
-        
-        // Generate sparkline intraday data points (12 points)
-        const sparkline = [];
-        let p = prevClose;
-        const trendStep = (currentPrice - prevClose) / 11;
+        const q = providerInstrumentQuoteCache[item.symbol.toUpperCase()];
+        const currentPrice = q?.price ?? item.basePrice;
+        const currentPctChange = q?.changePercent ?? item.baseChange;
+        const prevClose = q?.prevClose ?? Number((currentPrice / (1 + (currentPctChange / 100))).toFixed(2));
+        const change = q?.change ?? Number((currentPrice - prevClose).toFixed(2));
+        const high = q?.dayHigh ?? Math.max(currentPrice, prevClose);
+        const low = q?.dayLow ?? Math.min(currentPrice, prevClose);
+        const openVal = q?.open ?? prevClose;
+
+        // Build smooth sparkline anchored from open/prevClose to actual currentPrice
+        const sparkline: number[] = [];
+        const step = (currentPrice - openVal) / 11;
         for (let i = 0; i < 12; i++) {
-          const varStep = (Math.sin(i * 0.8 + idx) * 0.003) * p;
-          p = i === 11 ? currentPrice : Number((p + trendStep + varStep).toFixed(2));
-          sparkline.push(p);
+          if (i === 0) sparkline.push(Number(openVal.toFixed(2)));
+          else if (i === 11) sparkline.push(Number(currentPrice.toFixed(2)));
+          else {
+            const interp = openVal + step * i;
+            sparkline.push(Number(Math.min(high, Math.max(low, interp)).toFixed(2)));
+          }
         }
 
-        const high = Math.max(...sparkline, currentPrice, prevClose * 1.002);
-        const low = Math.min(...sparkline, currentPrice, prevClose * 0.998);
-
-        // Volatility based on index profile
-        const volVal = Number((12.5 + Math.abs(currentPctChange) * 1.8 + (idx % 4) * 1.2).toFixed(1));
-
-        // Intraday formatted objects
         const times = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '13:00', '13:30', '14:00', '14:30', '15:00'];
         const intradayChart = sparkline.map((val, sIdx) => ({
           time: times[sIdx] || `T${sIdx}`,
           value: val
         }));
 
-        // 30-day historical daily trajectory
         const historicalChart = [];
         const nowDate = new Date();
         for (let d = 29; d >= 0; d--) {
           const dayDate = new Date(nowDate.getTime() - d * 24 * 60 * 60 * 1000);
           const dateStr = dayDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
-          if (d === 0) {
-            historicalChart.push({ date: dateStr, value: currentPrice });
-          } else {
-            const histWave = Math.sin(d * 0.4 + idx) * 0.02 + (d / 30) * (-currentPctChange / 200);
-            historicalChart.push({ date: dateStr, value: Number((currentPrice * (1 - histWave)).toFixed(2)) });
-          }
+          const ratio = (30 - d) / 30;
+          const val = Number((prevClose + (currentPrice - prevClose) * ratio).toFixed(2));
+          historicalChart.push({ date: dateStr, value: val });
         }
 
         return {
@@ -1901,21 +3331,21 @@ async function startServer() {
           flag: item.flag,
           price: currentPrice,
           previousClose: Number(prevClose.toFixed(2)),
-          change,
-          pctChange: currentPctChange,
+          change: Number(change.toFixed(2)),
+          pctChange: Number(currentPctChange.toFixed(2)),
           dayHigh: Number(high.toFixed(2)),
           dayLow: Number(low.toFixed(2)),
-          open: Number((prevClose * (1 + (item.baseChange * 0.2 / 100))).toFixed(2)),
+          open: Number(openVal.toFixed(2)),
           marketCapTrillion: item.marketCapTrillion,
           weight: item.marketCapTrillion,
-          volume: `${(Math.abs(Math.sin(idx + 1)) * 4.5 + 1.2).toFixed(2)}B`,
-          volatility: `${volVal}%`,
+          volume: q?.volume || `${(item.marketCapTrillion * 0.08 + 0.25).toFixed(2)}B`,
+          volatility: `${Number((Math.abs(currentPctChange) * 1.5 + 8.0).toFixed(1))}%`,
           status: (item.region === 'Asia-Pacific' ? 'OPEN' : (item.region === 'Americas' ? 'CLOSED' : 'OPEN')),
           sparkline,
           intradayChart,
           historicalChart,
           updatedAt: now,
-          source: 'YAHOO_FINANCE'
+          source: q?.exchange || 'YAHOO_FINANCE'
         };
       });
 
@@ -2234,7 +3664,10 @@ async function startServer() {
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { 
+        middlewareMode: true,
+        hmr: false
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -2251,8 +3684,18 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
+  });
+
+  server.on('error', (err: any) => {
+    if (err.code === 'EADDRINUSE') {
+      console.warn(`[Server] Port ${PORT} is already in use by another active instance. Exiting duplicate process gracefully.`);
+      process.exit(0);
+    } else {
+      console.error('[Server] Fatal server error:', err);
+      process.exit(1);
+    }
   });
 }
 

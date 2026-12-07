@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { AssetMeta } from '../lib/assetsData';
-import { GlobalMarketTerminal } from './GlobalMarketTerminal';
 
 export type QuickMenuType = 
   | 'RUNNING_TRADE' 
@@ -28,7 +27,7 @@ export type QuickMenuType =
   | 'INSIDER_ACTIVITY' 
   | 'SCREENER' 
   | 'PAPAN_KHUSUS'
-  | 'GLOBAL_TERMINAL';
+
 
 interface MarketQuickMenuModalProps {
   type: QuickMenuType | null;
@@ -59,15 +58,7 @@ export function MarketQuickMenuModal({
 }: MarketQuickMenuModalProps) {
   if (!type) return null;
 
-  if (type === 'GLOBAL_TERMINAL') {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
-        <div className="w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl">
-          <GlobalMarketTerminal onClose={onClose} standalone={true} />
-        </div>
-      </div>
-    );
-  }
+
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">

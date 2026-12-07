@@ -39,9 +39,7 @@ export function StockbitHoldingCard({
   );
 
   const stockName = customStockName || userPositionStockName(displaySymbol, assetMeta);
-  const badges = assetMeta?.specialBoards && assetMeta.specialBoards.length > 0
-    ? assetMeta.specialBoards
-    : (displaySymbol === 'ENZO' ? ['Daging, Ayam & Ikan', 'DBX'] : ['Day Trade']);
+  const hasWarning = displaySymbol === 'KREN' || displaySymbol === 'ENZO' || (assetMeta?.specialBoards && assetMeta.specialBoards.length > 0);
 
   // Calculate metrics
   let effectiveLot: number = lot !== undefined && lot !== null
@@ -67,88 +65,63 @@ export function StockbitHoldingCard({
       role="button"
       tabIndex={0}
       className={cn(
-        "group relative bg-white rounded-2xl border border-gray-150/90 shadow-2xs hover:border-gray-300 p-4 transition-all duration-150 cursor-pointer active:scale-[0.99] select-none font-sans",
+        "group relative bg-white py-3.5 px-4 transition-all duration-150 cursor-pointer active:bg-gray-50/80 border-b border-gray-100/80 select-none font-sans",
         className
       )}
     >
-      {/* TOP ROW: ASSET IDENTITY & CHEVRON */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
-          {/* Logo Badge */}
-          {displaySymbol === 'ENZO' ? (
-            <div className="w-11 h-11 rounded-full bg-[#00A3E0] flex items-center justify-center text-white shrink-0 shadow-xs">
-              <span className="font-black italic text-xs tracking-tighter">MAP</span>
-            </div>
-          ) : (
-            <AssetLogo symbol={displaySymbol} size="md" className="shrink-0" />
-          )}
-
-          {/* Symbol, Badges & Company Name */}
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-bold text-[15px] text-gray-900 group-hover:text-[#00AA5B] transition-colors leading-tight">
-                {displaySymbol}
-              </span>
-              {badges.map((b, i) => (
-                <span
-                  key={i}
-                  className="text-[9.5px] font-semibold text-[#00AA5B] border border-[#00AA5B]/40 bg-emerald-50/20 px-1.5 py-0.5 rounded-md leading-tight shrink-0"
-                >
-                  {b}
-                </span>
-              ))}
-            </div>
-            <p className="text-[11.5px] text-gray-400 mt-0.5 truncate leading-tight">
-              {stockName}
-            </p>
-          </div>
-        </div>
-
-        {/* Chevron Indicator */}
-        <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-gray-500 group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
+      {/* TOP ROW: SYMBOL NAME + WARNING BADGE */}
+      <div className="flex items-center gap-1.5 mb-2">
+        <span className="font-extrabold text-[15px] text-gray-900 tracking-tight">
+          {displaySymbol}
+        </span>
+        {hasWarning && (
+          <span className="inline-flex items-center justify-center w-4 h-4 rounded-sm bg-amber-100 text-amber-700 font-bold text-[10px] leading-none border border-amber-300/60" title="Notasi Khusus / Warning">
+            !
+          </span>
+        )}
       </div>
 
-      {/* DIVIDER */}
-      <div className="border-t border-gray-100 my-3" />
-
-      {/* BOTTOM ROW: THREE-COLUMN KEY METRICS */}
+      {/* BOTTOM ROW: THREE-COLUMN METRICS (INVESTED | P&L | LOSS/GAIN) */}
       <div className="grid grid-cols-3 items-center text-xs">
-        {/* COL 1: LOT & AVG PRICE */}
+        {/* COL 1: INVESTED */}
         <div className="text-left">
-          <div className="font-semibold text-gray-900 tabular-nums leading-tight">
-            {assetType === 'stock_id' ? `${effectiveLot} Lot` : `${effectiveQty} ${displaySymbol}`}
+          <div className="font-bold text-[14px] text-gray-900 tabular-nums leading-tight">
+            {Math.round(costBasis).toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-gray-400 mt-0.5 tabular-nums">
-            Avg: {Number(effectiveAvgPrice).toFixed(2)}
+          <div className="text-[11px] text-gray-400 mt-0.5 font-normal">
+            Invested
           </div>
         </div>
 
-        {/* COL 2: CURRENT PRICE & MARKET VALUE */}
+        {/* COL 2: P&L */}
         <div className="text-center">
-          <div className="font-semibold text-gray-900 tabular-nums leading-tight">
-            {Math.round(effectiveCurrentPrice).toLocaleString('en-US')}
-          </div>
-          <div className="text-[11px] text-gray-400 mt-0.5 tabular-nums">
-            Val: Rp{Math.round(marketValue).toLocaleString('en-US')}
-          </div>
-        </div>
-
-        {/* COL 3: P&L & PERCENTAGE */}
-        <div className="text-right">
           <div className={cn(
-            "font-bold tabular-nums leading-tight",
+            "font-bold text-[14px] tabular-nums leading-tight",
             isProfit ? "text-[#00AA5B]" : "text-[#FF4D4D]"
           )}>
             {pnl === 0 ? '0' :
              pnl > 0 ? `+${Math.round(pnl).toLocaleString('en-US')}` :
              `-${Math.round(Math.abs(pnl)).toLocaleString('en-US')}`}
           </div>
-          <div className={cn(
-            "text-[11px] font-semibold mt-0.5 tabular-nums",
-            isProfit ? "text-[#00AA5B]" : "text-[#FF4D4D]"
-          )}>
-            {pnlPct === 0 ? '0.00%' : `${pnlPct > 0 ? '+' : ''}${pnlPct.toFixed(2)}%`}
+          <div className="text-[11px] text-gray-400 mt-0.5 font-normal">
+            P&amp;L
           </div>
+        </div>
+
+        {/* COL 3: LOSS / GAIN % WITH CHEVRON */}
+        <div className="flex items-center justify-end gap-2 text-right">
+          <div>
+            <div className={cn(
+              "font-bold text-[14px] tabular-nums leading-tight",
+              isProfit ? "text-[#00AA5B]" : "text-[#FF4D4D]"
+            )}>
+              {pnlPct === 0 ? '0.00%' : `${pnlPct > 0 ? '+' : ''}${pnlPct.toFixed(2)}%`}
+            </div>
+            <div className="text-[11px] text-gray-400 mt-0.5 font-normal">
+              {isProfit ? 'Gain' : 'Loss'}
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-gray-500 group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
         </div>
       </div>
     </div>

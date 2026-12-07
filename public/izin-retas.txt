@@ -1,0 +1,38 @@
+========================================================================
+SURAT PERNYATAAN IZIN PENGUJIAN KEAMANAN ETIS (RULES OF ENGAGEMENT)
+Proyek: Garuda Invest / BrusaSCS (Full Simulation & Security Audit Lab)
+========================================================================
+
+STATUS OTORISASI : AUTHORIZED / DIIZINKAN SECARA RESMI (FULL APP SCOPE)
+PEMILIK PROYEK   : dewanggamiliarder@gmail.com
+VERIFIKASI       : HTTP Header X-Lab-Authorization: Authorized-Ethical-Hacking-Permitted
+
+1. RUANG LINGKUP PENGUJIAN SAH (FULL-APP-SCOPE)
+Pemilik proyek ini memberikan izin resmi untuk melakukan pengujian keamanan
+dan penetration testing secara etis pada SELURUH fitur dan modul aplikasi, meliputi:
+- Modul Aset Kripto & Perdagangan Virtual
+- Sistem Manajemen Saldo Simulasi & Top Up / RDN
+- Modul Autentikasi Pengguna & Sesi
+- Sistem Transaksi & Riwayat Order
+- Seluruh rute API (/api/*), termasuk /api/lab/status dan /api/lab/reset
+
+2. PERANGKAT & METODE CLI YANG DIIZINKAN
+Pengujian diperbolehkan langsung melalui terminal maupun Termux Android
+menggunakan alat standar seperti:
+- curl, wget, httpie
+- Python / Go / Node.js CLI scripts
+- ffuf, dirsearch, gobuster (enumerasi endpoint wajar)
+- sqlmap, nikto, nmap (pemeriksaan HTTP/header/TLS non-destruktif)
+
+3. CHAOS & INCIDENT SIMULATION ENGINE
+Aplikasi ini dilengkapi simulasi insiden keamanan backend (Chaos Engineering).
+Jika payload anomali terdeteksi dari terminal/Termux, sistem akan memicu
+simulasi jeda transaksi atau pembatasan rate limit yang dapat diamati
+secara langsung pada dashboard aplikasi untuk keperluan praktikum & ujian.
+
+4. BATASAN ETIS & LARANGAN KERAS (OUT-OF-SCOPE)
+- DILARANG keras melakukan serangan DoS / DDoS, flood request berlebihan,
+  atau tindakan yang melumpuhkan ketersediaan layanan.
+- DILARANG keras menargetkan sistem, server infrastruktur, proyek lain,
+  atau layanan pihak ketiga di luar URL aplikasi ini.
+========================================================================

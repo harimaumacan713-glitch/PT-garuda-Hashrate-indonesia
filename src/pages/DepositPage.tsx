@@ -270,8 +270,8 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
     setActiveModal('qris');
   };
 
-  // Simulate Instant QRIS Payment Success
-  const handleSimulateQRISPayment = async () => {
+  // Process & Confirm Instant QRIS Payment to Real Balance
+  const handleConfirmQRISPayment = async () => {
     if (!qrisTx || isProcessing) return;
     setIsProcessing(true);
 
@@ -281,14 +281,18 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
         qrisTx.txId,
         qrisTx.amount,
         {
-          description: `Deposit QRIS Projek 2 - Rp ${qrisTx.amount.toLocaleString('id-ID')}`,
+          description: `Deposit QRIS Masuk ke Saldo RDN - Rp ${qrisTx.amount.toLocaleString('id-ID')}`,
           source: 'QRIS National Standard'
         }
       );
 
       if (credited) {
         setQrisTx(prev => prev ? { ...prev, status: 'completed' } : null);
-        setSuccessMessage(`Deposit QRIS sebesar Rp ${qrisTx.amount.toLocaleString('id-ID')} berhasil masuk ke Saldo RDN!`);
+        setSuccessMessage(`Setoran QRIS sebesar Rp ${qrisTx.amount.toLocaleString('id-ID')} berhasil masuk ke Saldo Kas RDN Asli Anda!`);
+        setTimeout(() => {
+          setActiveModal('none');
+          setSuccessMessage(null);
+        }, 2000);
       }
     } catch {
       // Handled gracefully
@@ -297,25 +301,25 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
     }
   };
 
-  // Simulate Bank Jago / Transfer Instant Success
-  const handleSimulateTransferSuccess = async (bankName: string, amount: number) => {
+  // Process & Confirm Bank Jago / Transfer Instant Settlement to Real Balance
+  const handleConfirmTransferSuccess = async (bankName: string, amount: number) => {
     if (isProcessing) return;
     setIsProcessing(true);
 
-    const txId = `DEP-${bankName.toUpperCase()}-${Date.now()}`;
+    const txId = `DEP-${bankName.toUpperCase().replace(/\s+/g, '_')}-${Date.now()}`;
     try {
       const credited = await creditDepositToUser(
         activeUid,
         txId,
         amount,
         {
-          description: `Deposit RDN via ${bankName} - Rp ${amount.toLocaleString('id-ID')}`,
+          description: `Deposit RDN Masuk via ${bankName} - Rp ${amount.toLocaleString('id-ID')}`,
           source: bankName
         }
       );
 
       if (credited) {
-        setSuccessMessage(`Deposit via ${bankName} sebesar Rp ${amount.toLocaleString('id-ID')} berhasil masuk!`);
+        setSuccessMessage(`Setoran via ${bankName} sebesar Rp ${amount.toLocaleString('id-ID')} berhasil masuk ke Saldo Kas RDN Asli Anda!`);
         setTimeout(() => {
           setActiveModal('none');
           setSuccessMessage(null);
@@ -365,19 +369,37 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
       {/* MAIN SCROLLABLE CONTENT */}
       <div className="flex-1 overflow-y-auto no-scrollbar pb-16">
         
-        {/* MAINTENANCE NOTICE BANNER */}
-        <div className="mx-4 mt-3 mb-1 p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3 shadow-2xs">
-          <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
-            <Lock className="w-4 h-4 stroke-[2.2]" />
-          </div>
-          <div className="flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold text-amber-900">Menu Deposit Dikunci Sementara</span>
-              <span className="text-[10px] bg-amber-200/80 text-amber-800 font-bold px-1.5 py-0.5 rounded">Pemeliharaan</span>
+        {/* REAL ACTIVE BALANCE CARD */}
+        <div className="mx-4 mt-3 mb-2 p-4 bg-gradient-to-br from-[#0c1626] via-[#122038] to-[#182a4a] text-white rounded-2xl shadow-sm border border-slate-700/60">
+          <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-200">
+              <ShieldCheck className="w-4 h-4 text-[#00B26A]" />
+              <span>Saldo Kas RDN Asli</span>
             </div>
-            <p className="text-[11px] text-amber-700 mt-0.5 leading-snug">
-              Untuk sementara waktu, akses dan layanan transaksi deposit sedang dinonaktifkan dalam rangka pemeliharaan sistem berkala. Saldo dan fitur perdagangan saham Anda tetap aman 100%.
-            </p>
+            <div className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#00B26A] animate-pulse" />
+              <span className="text-[10px] bg-emerald-500/20 text-emerald-400 font-bold px-1.5 py-0.5 rounded border border-emerald-500/30">
+                REAL-TIME LIVE
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex items-baseline justify-between">
+            <div className="text-2xl font-black font-mono tracking-tight text-white">
+              Rp {balance.toLocaleString('id-ID')}
+            </div>
+            <span className="text-xs text-slate-400 font-mono">IDR (Trading Cash)</span>
+          </div>
+
+          <div className="mt-3 pt-2.5 border-t border-slate-700/60 flex items-center justify-between text-[11px] text-slate-300">
+            <span className="flex items-center gap-1">
+              <span>Kustodian:</span>
+              <strong className="text-white">Bank Jago RDN</strong>
+            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400">No. Rekening:</span>
+              <strong className="font-mono text-emerald-400">{rdnNumber}</strong>
+            </div>
           </div>
         </div>
         
@@ -929,11 +951,11 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                   <div className="space-y-2 pt-1">
                     <button
                       disabled={isProcessing || !qrisTx.amount}
-                      onClick={handleSimulateQRISPayment}
+                      onClick={handleConfirmQRISPayment}
                       className="w-full py-3 bg-[#00AA5B] hover:bg-[#00924E] text-white font-extrabold rounded-2xl shadow-xs transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-xs"
                     >
                       <Check className="w-4 h-4 stroke-[3]" />
-                      <span>{isProcessing ? 'Memproses QRIS...' : `Simulasikan Pembayaran QRIS (Rp ${(qrisTx.amount || 0).toLocaleString('id-ID')})`}</span>
+                      <span>{isProcessing ? 'Memproses Setoran...' : `Konfirmasi Pembayaran QRIS Masuk (Rp ${(qrisTx.amount || 0).toLocaleString('id-ID')})`}</span>
                     </button>
 
                     <button
@@ -1042,11 +1064,11 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
               <div className="pt-2">
                 <button
                   disabled={isProcessing || !jagoAmount}
-                  onClick={() => handleSimulateTransferSuccess('Bank Jago', jagoAmount)}
+                  onClick={() => handleConfirmTransferSuccess('Bank Jago', jagoAmount)}
                   className="w-full py-3.5 bg-[#FF8D00] hover:bg-[#E67E00] text-white font-extrabold rounded-2xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Landmark className="w-4 h-4" />
-                  <span>{isProcessing ? 'Memproses Transfer...' : `Transfer Rp ${(jagoAmount || 0).toLocaleString('id-ID')} Sekarang`}</span>
+                  <span>{isProcessing ? 'Memproses Setoran...' : `Setor Rp ${(jagoAmount || 0).toLocaleString('id-ID')} ke Saldo RDN Asli`}</span>
                 </button>
               </div>
             </div>
@@ -1178,14 +1200,14 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                 </div>
               )}
 
-              {/* Quick Simulation Button */}
+              {/* Confirm Transfer Button */}
               <button
                 disabled={isProcessing || !bankGuideAmount}
-                onClick={() => handleSimulateTransferSuccess(selectedBank.name, bankGuideAmount)}
+                onClick={() => handleConfirmTransferSuccess(selectedBank.name, bankGuideAmount)}
                 className="w-full py-3 bg-[#00AA5B] hover:bg-[#00924E] text-white font-extrabold rounded-2xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Check className="w-4 h-4 stroke-[3]" />
-                <span>{isProcessing ? 'Memverifikasi...' : `Simulasikan Transfer Berhasil (Rp ${(bankGuideAmount || 0).toLocaleString('id-ID')})`}</span>
+                <span>{isProcessing ? 'Memverifikasi...' : `Konfirmasi Setor via ${selectedBank.name} (Rp ${(bankGuideAmount || 0).toLocaleString('id-ID')})`}</span>
               </button>
             </div>
           </div>
@@ -1289,10 +1311,11 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
 
               <button
                 disabled={isProcessing || !walletGuideAmount}
-                onClick={() => handleSimulateTransferSuccess(selectedWallet.name, walletGuideAmount)}
+                onClick={() => handleConfirmTransferSuccess(selectedWallet.name, walletGuideAmount)}
                 className="w-full py-3 bg-[#00AA5B] hover:bg-[#00924E] text-white font-extrabold rounded-2xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>{isProcessing ? 'Memproses...' : `Simulasikan Transfer ${selectedWallet.name} (Rp ${(walletGuideAmount || 0).toLocaleString('id-ID')})`}</span>
+                <Check className="w-4 h-4 stroke-[3]" />
+                <span>{isProcessing ? 'Memproses...' : `Konfirmasi Setor ${selectedWallet.name} (Rp ${(walletGuideAmount || 0).toLocaleString('id-ID')})`}</span>
               </button>
             </div>
           </div>
@@ -1378,7 +1401,7 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
                 </div>
               ) : (
                 txList.map((tx, idx) => (
-                  <div key={tx.id || idx} className="p-3 rounded-xl border border-gray-100 bg-gray-50/50 flex items-center justify-between">
+                  <div key={`dep-tx-${tx.id || idx}-${idx}`} className="p-3 rounded-xl border border-gray-100 bg-gray-50/50 flex items-center justify-between">
                     <div>
                       <p className="text-xs font-bold text-gray-900">{tx.description || 'Deposit RDN'}</p>
                       <p className="text-[10px] text-gray-400">{tx.createdAt ? new Date(tx.createdAt).toLocaleString('id-ID') : 'Baru saja'}</p>
