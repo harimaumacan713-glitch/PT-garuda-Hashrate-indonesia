@@ -1704,22 +1704,231 @@ async function startServer() {
 
   app.use(express.json());
 
+  // Dynamic in-memory user account store for real-time Termux and Lab testing
+  interface LabAccountPosition {
+    symbol: string;
+    name?: string;
+    stockName?: string;
+    holdings?: string | number;
+    quantity?: number;
+    units?: number;
+    lot?: number;
+    avgPrice?: number;
+    currentPrice?: number;
+    totalCost?: number;
+    totalValue?: number;
+    value?: number;
+    assetType?: string;
+    currency?: string;
+  }
+
+  interface LabUserAccount {
+    uid: string;
+    email: string;
+    displayName: string;
+    balance: number;
+    invested: number;
+    totalEquity: number;
+    pnl?: number;
+    pnlPercent?: number;
+    positions: LabAccountPosition[];
+    updatedAt: number;
+  }
+
+  const userAccountStore: Record<string, LabUserAccount> = {
+    'dewanggamiliarder@gmail.com': {
+      uid: 'dewanggamiliarder',
+      email: 'dewanggamiliarder@gmail.com',
+      displayName: 'Dewangga',
+      balance: 177187065,
+      invested: 1647001212,
+      totalEquity: 1824188277,
+      pnl: 177187065,
+      pnlPercent: 10.76,
+      positions: [
+        {
+          symbol: 'BTC',
+          name: 'Bitcoin',
+          holdings: '0.0425',
+          units: 0.0425,
+          quantity: 0.0425,
+          value: 65000000,
+          totalValue: 65000000,
+          totalCost: 60000000,
+          assetType: 'Crypto'
+        },
+        {
+          symbol: 'ETH',
+          name: 'Ethereum',
+          holdings: '8.5',
+          units: 8.5,
+          quantity: 8.5,
+          value: 424188277,
+          totalValue: 424188277,
+          totalCost: 400000000,
+          assetType: 'Crypto'
+        },
+        {
+          symbol: 'CBRE',
+          name: 'Cakra Buana Resources Energi Tbk',
+          stockName: 'Cakra Buana Resources Energi Tbk',
+          holdings: '1000',
+          lot: 10,
+          quantity: 1000,
+          value: 795000,
+          totalValue: 795000,
+          totalCost: 735000,
+          assetType: 'stock_id'
+        }
+      ],
+      updatedAt: Date.now()
+    }
+  };
+
+  const getOrCreateAccount = (rawEmail?: string, rawUid?: string, rawName?: string): LabUserAccount => {
+    const email = (rawEmail || 'dewanggamiliarder@gmail.com').trim().toLowerCase();
+    if (!userAccountStore[email]) {
+      if (email.includes('dewangga') || email.includes('miliarder')) {
+        return userAccountStore['dewanggamiliarder@gmail.com'];
+      }
+      userAccountStore[email] = {
+        uid: rawUid || email.split('@')[0],
+        email: rawEmail || email,
+        displayName: rawName || email.split('@')[0],
+        balance: 10000000,
+        invested: 0,
+        totalEquity: 10000000,
+        positions: [],
+        updatedAt: Date.now()
+      };
+    }
+    return userAccountStore[email];
+  };
+
   // Authenticated User Profile Route (GET /api/user/me) positioned at the TOP
   app.get('/api/user/me', (req, res) => {
-    const hasAuth = req.headers['x-user-email'] || req.headers['authorization'];
-    if (hasAuth) {
-      res.setHeader('Content-Type', 'application/json');
-      return res.json({
-        email: (req.headers['x-user-email'] as string) || 'dewanggamiliarder@gmail.com',
-        displayName: 'Dewangga',
-        invested: 1647001212,
-        totalEquity: 1824188277,
-        portfolio: [
-          { symbol: 'BTC', name: 'Bitcoin', holdings: '0.0425', value: 65000000 }
-        ]
+    const hasEmail = req.headers['x-user-email'];
+    const hasAuth = req.headers['authorization'];
+
+    if (!hasEmail && !hasAuth) {
+      return res.status(401).json({ error: 'Karcis token login diperlukan untuk mengakses akun ini.' });
+    }
+
+    let targetEmail = 'dewanggamiliarder@gmail.com';
+    if (typeof hasEmail === 'string' && hasEmail.trim()) {
+      targetEmail = hasEmail.trim();
+    } else if (typeof hasAuth === 'string') {
+      const match = hasAuth.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+      if (match) targetEmail = match[0];
+    }
+
+    const account = getOrCreateAccount(targetEmail);
+
+    const formattedPortfolio = (account.positions || []).map((p: any) => {
+      const sym = String(p.symbol || '').toUpperCase();
+      const name = p.name || p.stockName || p.coinName || sym;
+      const holdings = String(p.holdings || p.units || p.quantity || (p.lot ? p.lot * 100 : '1'));
+      const value = Number(p.value || p.totalValue || (p.currentPrice && (p.quantity || p.units) ? p.currentPrice * (p.quantity || p.units) : 0) || p.totalCost || 0);
+      return {
+        symbol: sym,
+        name,
+        holdings,
+        value
+      };
+    });
+
+    res.setHeader('Content-Type', 'application/json');
+    return res.json({
+      email: account.email,
+      displayName: account.displayName,
+      balance: account.balance,
+      invested: account.invested,
+      totalEquity: account.totalEquity,
+      portfolio: formattedPortfolio,
+      updatedAt: account.updatedAt
+    });
+  });
+
+  // Direct simulation endpoints for Termux & Lab testing
+  app.post('/api/user/deposit', (req, res) => {
+    const hasEmail = req.headers['x-user-email'];
+    const hasAuth = req.headers['authorization'];
+    if (!hasEmail && !hasAuth) {
+      return res.status(401).json({ error: 'Karcis token login diperlukan untuk melakukan deposit.' });
+    }
+    const email = (typeof hasEmail === 'string' && hasEmail.trim()) ? hasEmail.trim() : 'dewanggamiliarder@gmail.com';
+    const amount = Number(req.body?.amount || 0);
+    if (amount <= 0) {
+      return res.status(400).json({ error: 'Nominal deposit harus lebih besar dari 0.' });
+    }
+    const account = getOrCreateAccount(email);
+    account.balance += amount;
+    account.totalEquity += amount;
+    account.updatedAt = Date.now();
+    res.json({
+      success: true,
+      message: `Top up saldo simulasi sebesar Rp${amount.toLocaleString('id-ID')} berhasil.`,
+      email: account.email,
+      balance: account.balance,
+      invested: account.invested,
+      totalEquity: account.totalEquity
+    });
+  });
+
+  app.post('/api/user/buy', (req, res) => {
+    const hasEmail = req.headers['x-user-email'];
+    const hasAuth = req.headers['authorization'];
+    if (!hasEmail && !hasAuth) {
+      return res.status(401).json({ error: 'Karcis token login diperlukan untuk melakukan transaksi.' });
+    }
+    const email = (typeof hasEmail === 'string' && hasEmail.trim()) ? hasEmail.trim() : 'dewanggamiliarder@gmail.com';
+    const { symbol, quantity, price, name } = req.body || {};
+    const qty = Number(quantity || 0);
+    const prc = Number(price || 0);
+    const totalCost = qty * prc;
+    if (!symbol || qty <= 0 || prc <= 0) {
+      return res.status(400).json({ error: 'Parameter symbol, quantity, dan price valid diperlukan.' });
+    }
+    const account = getOrCreateAccount(email);
+    account.balance = Math.max(0, account.balance - totalCost);
+    account.invested += totalCost;
+    account.totalEquity = account.balance + account.invested;
+    const symUpper = String(symbol).toUpperCase();
+    const existingIdx = account.positions.findIndex((p: any) => p.symbol.toUpperCase() === symUpper);
+    if (existingIdx >= 0) {
+      const existing = account.positions[existingIdx];
+      const prevQty = Number(existing.quantity || existing.units || existing.holdings || 0);
+      const newQty = prevQty + qty;
+      existing.quantity = newQty;
+      existing.units = newQty;
+      existing.holdings = String(newQty);
+      existing.totalCost = (existing.totalCost || 0) + totalCost;
+      existing.value = (existing.value || 0) + totalCost;
+      existing.totalValue = existing.value;
+    } else {
+      account.positions.push({
+        symbol: symUpper,
+        name: name || symUpper,
+        holdings: String(qty),
+        quantity: qty,
+        units: qty,
+        avgPrice: prc,
+        totalCost,
+        value: totalCost,
+        totalValue: totalCost,
+        assetType: symUpper.includes('BTC') || symUpper.includes('ETH') || symUpper.includes('USDT') ? 'Crypto' : 'Stock'
       });
     }
-    return res.status(401).json({ error: 'Karcis token login diperlukan untuk mengakses akun ini.' });
+    account.updatedAt = Date.now();
+    res.json({
+      success: true,
+      message: `Pembelian aset ${symUpper} berhasil.`,
+      email: account.email,
+      balance: account.balance,
+      invested: account.invested,
+      totalEquity: account.totalEquity,
+      portfolio: account.positions
+    });
   });
 
   // Chaos & Incident Simulation Engine state
@@ -1964,10 +2173,45 @@ async function startServer() {
     try {
       const data = req.body || {};
       if (data && typeof data === 'object') {
+        const rawEmail = data.email || 'dewanggamiliarder@gmail.com';
+        const account = getOrCreateAccount(rawEmail, data.uid, data.displayName);
+
+        if (typeof data.balance === 'number') {
+          account.balance = data.balance;
+        }
+        if (Array.isArray(data.positions)) {
+          account.positions = data.positions;
+        }
+        if (typeof data.invested === 'number') {
+          account.invested = data.invested;
+        } else if (Array.isArray(account.positions)) {
+          account.invested = account.positions.reduce((acc: number, p: any) => {
+            return acc + Number(p.totalCost || (Number(p.avgPrice || 0) * Number(p.quantity || p.units || 1)) || 0);
+          }, 0);
+        }
+        if (typeof data.totalEquity === 'number') {
+          account.totalEquity = data.totalEquity;
+        } else {
+          account.totalEquity = account.balance + account.invested;
+        }
+        if (typeof data.pnl === 'number') account.pnl = data.pnl;
+        if (typeof data.pnlPercent === 'number') account.pnlPercent = data.pnlPercent;
+        if (data.displayName) account.displayName = data.displayName;
+        if (data.uid) account.uid = data.uid;
+        account.updatedAt = Date.now();
+
         latestLabUserState = {
           ...latestLabUserState,
-          ...data,
-          updatedAt: Date.now()
+          uid: account.uid,
+          email: account.email,
+          displayName: account.displayName,
+          balance: account.balance,
+          invested: account.invested,
+          totalEquity: account.totalEquity,
+          pnl: account.pnl || 0,
+          pnlPercent: account.pnlPercent || 0,
+          positions: account.positions as any,
+          updatedAt: account.updatedAt
         };
       }
       res.json({ success: true, message: 'User state synchronized with lab backend successfully.' });

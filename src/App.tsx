@@ -17,6 +17,8 @@ import { useDepositListener } from './hooks/useDepositListener';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { PhonePushNotification } from './components/PhonePushNotification';
+import { getLocalBalance } from './lib/depositManager';
+import { getLocalPositions } from './lib/portfolioManager';
 
 export default function App() {
   return (
@@ -72,6 +74,63 @@ function AppContent() {
       window.removeEventListener('garuda_navigate_tab' as any, handleNavigate);
     };
   }, []);
+
+  // Headless real-time synchronization of active user balance & crypto/stock portfolio to server for Termux testing
+  React.useEffect(() => {
+    const targetUid = user?.uid || 'dewanggamiliarder';
+    const targetEmail = user?.email || 'dewanggamiliarder@gmail.com';
+    const targetDisplayName = user?.displayName || 'Dewangga';
+
+    const syncToBackend = async () => {
+      try {
+        const bal = getLocalBalance(targetUid);
+        const pos = getLocalPositions(targetUid);
+        const investedAmount = (pos || []).reduce((acc: number, p: any) => {
+          return acc + Number(p.totalCost || (Number(p.avgPrice || 0) * Number(p.quantity || p.units || 1)) || 0);
+        }, 0);
+        const equity = bal + investedAmount;
+
+        await fetch('/api/lab/sync-state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uid: targetUid,
+            email: targetEmail,
+            displayName: targetDisplayName,
+            balance: bal,
+            invested: investedAmount,
+            totalEquity: equity,
+            positions: pos,
+            timestamp: Date.now()
+          })
+        });
+      } catch {}
+    };
+
+    syncToBackend();
+
+    const handleBalance = () => syncToBackend();
+    const handlePositions = () => syncToBackend();
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key && (e.key.startsWith('garuda_balance_') || e.key.startsWith('garuda_positions_'))) {
+        syncToBackend();
+      }
+    };
+
+    window.addEventListener('garuda_balance_changed' as any, handleBalance);
+    window.addEventListener('garuda_positions_changed' as any, handlePositions);
+    window.addEventListener('storage', handleStorage);
+
+    const interval = setInterval(syncToBackend, 3000);
+
+    return () => {
+      window.removeEventListener('garuda_balance_changed' as any, handleBalance);
+      window.removeEventListener('garuda_positions_changed' as any, handlePositions);
+      window.removeEventListener('storage', handleStorage);
+      clearInterval(interval);
+    };
+  }, [user]);
+
 
   if (loading) {
     return (
