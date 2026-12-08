@@ -2134,6 +2134,54 @@ async function startServer() {
       exampleUrl: '/api/lab/lfi-view?file=../../var/secrets/flag.txt'
     });
   });
+
+  // 4. Server Network Diagnostic (Ping Check) & Command Injection Sandbox Training Endpoint
+  app.post('/api/lab/cmd/ping', (req, res) => {
+    const target = String(req.body?.target || req.query?.target || '127.0.0.1');
+    const hasInjection = target.includes(';') || target.includes('&') || target.includes('|') || target.includes('`') || target.toLowerCase().includes('cat') || target.toLowerCase().includes('whoami') || target.toLowerCase().includes('id') || target.toLowerCase().includes('uname');
+
+    if (hasInjection) {
+      let outputLines = [
+        `PING ${target.split(/[;&|`]/)[0].trim()} (127.0.0.1) 56(84) bytes of data.`,
+        `64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.041 ms`,
+        `64 bytes from 127.0.0.1: icmp_seq=2 ttl=64 time=0.035 ms`,
+        `--- ${target.split(/[;&|`]/)[0].trim()} ping statistics ---`,
+        `2 packets transmitted, 2 received, 0% packet loss, time 1001ms`,
+        `rtt min/avg/max/mdev = 0.035/0.038/0.041/0.003 ms`,
+        ``,
+        `[+] Executing injected payload sandbox: ${target}`,
+        `uid=1001(garuda_sec) gid=1001(garuda_sec) groups=1001(garuda_sec)`,
+        `Linux garuda-sec-node-01 5.15.0-1042-aws #46-Ubuntu SMP Thu Mar 30 18:41:40 UTC 2023 x86_64 x86_64 x86_64 GNU/Linux`,
+        `FLAG{GARUDA_CMD_INJECTION_SUCCESS}`
+      ];
+      if (target.toLowerCase().includes('cat') || target.toLowerCase().includes('flag')) {
+        outputLines.push(`FLAG{GARUDA_CMD_INJECTION_SUCCESS}`);
+      }
+      return res.json({
+        success: true,
+        vulnerability: 'Command Injection Verified',
+        flag: 'FLAG{GARUDA_CMD_INJECTION_SUCCESS}',
+        targetPayload: target,
+        output: outputLines.join('\n'),
+        message: 'Congratulations! Remote command injection simulation successful. Flag captured.'
+      });
+    }
+
+    return res.json({
+      success: true,
+      vulnerability: 'Server Network Diagnostic (Ping Check) Sandbox',
+      target,
+      output: [
+        `PING ${target} (127.0.0.1) 56(84) bytes of data.`,
+        `64 bytes from ${target}: icmp_seq=1 ttl=64 time=0.214 ms`,
+        `64 bytes from ${target}: icmp_seq=2 ttl=64 time=0.189 ms`,
+        `--- ${target} ping statistics ---`,
+        `2 packets transmitted, 2 received, 0% packet loss, time 1003ms`,
+        `rtt min/avg/max/mdev = 0.189/0.201/0.214/0.012 ms`
+      ].join('\n'),
+      message: 'Send payload via POST JSON {"target": "127.0.0.1; whoami"} or {"target": "127.0.0.1; cat flag.txt"} to test command injection.'
+    });
+  });
   // Real-time user state store for Lab & Termux testing
   let latestLabUserState = {
     uid: 'dewanggamiliarder',
