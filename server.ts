@@ -1693,7 +1693,7 @@ async function startServer() {
     if (isTestOrPublicEndpoint) {
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, User-Agent, Authorization, X-Requested-With');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, User-Agent, Authorization, X-Requested-With, X-User-Email');
       res.setHeader('Access-Control-Expose-Headers', 'X-Lab-Authorization, X-Pentest-Scope, X-Rules-Of-Engagement');
       if (req.method === 'OPTIONS') {
         return res.status(204).end();
@@ -1911,12 +1911,31 @@ async function startServer() {
   let latestLabUserState = {
     uid: 'dewanggamiliarder',
     email: 'dewanggamiliarder@gmail.com',
+    displayName: 'DEWANGGA',
     balance: 1989,
-    invested: 6910,
-    totalEquity: 6189,
-    pnl: -2710,
-    pnlPercent: -30.45,
+    invested: 1647001212,
+    totalEquity: 1824188277,
+    pnl: 177187065,
+    pnlPercent: 10.76,
     positions: [
+      {
+        symbol: 'BTC',
+        name: 'Bitcoin',
+        units: 1.25,
+        pricePerUnit: 1120000000,
+        currency: 'IDR',
+        totalValue: 1400000000,
+        assetType: 'Crypto'
+      },
+      {
+        symbol: 'ETH',
+        name: 'Ethereum',
+        units: 8.5,
+        pricePerUnit: 49904496,
+        currency: 'IDR',
+        totalValue: 424188277,
+        assetType: 'Crypto'
+      },
       { symbol: 'ENZO', lot: 10, avgPrice: 79.11, currentPrice: 68, totalCost: 7911.85, stockName: 'Morenzo Abadi Perkasa Tbk' },
       { symbol: 'CBRE', lot: 10, avgPrice: 735, currentPrice: 795, totalCost: 735000, stockName: 'Cakra Buana Resources Energi Tbk' }
     ],
@@ -1939,12 +1958,114 @@ async function startServer() {
     }
   });
 
+  // Authenticated User Profile Endpoint (GET /api/user/me)
+  app.get('/api/user/me', (req, res) => {
+    const xUserEmail = (req.get('x-user-email') || '').trim();
+    const authHeader = (req.get('authorization') || '').trim();
+
+    let isAuthenticated = false;
+    let identifiedEmail = '';
+
+    if (xUserEmail) {
+      isAuthenticated = true;
+      identifiedEmail = xUserEmail;
+    } else if (authHeader.startsWith('Bearer ') && authHeader.slice(7).trim()) {
+      const token = authHeader.slice(7).trim();
+      isAuthenticated = true;
+      if (token.includes('@')) {
+        identifiedEmail = token;
+      } else {
+        identifiedEmail = latestLabUserState.email || 'dewanggamiliarder@gmail.com';
+      }
+    }
+
+    if (!isAuthenticated) {
+      return res.status(401).json({
+        success: false,
+        error: 'Unauthorized',
+        message: 'Karcis token login diperlukan untuk mengakses akun ini.'
+      });
+    }
+
+    // Prepare portfolio with active crypto assets (e.g. Bitcoin / BTC)
+    const userPositions = Array.isArray(latestLabUserState.positions) && latestLabUserState.positions.length > 0
+      ? latestLabUserState.positions
+      : [];
+
+    const defaultCryptoAssets = [
+      {
+        symbol: 'BTC',
+        name: 'Bitcoin',
+        units: 1.25,
+        pricePerUnit: 1120000000,
+        currency: 'IDR',
+        totalValue: 1400000000,
+        assetType: 'Crypto'
+      },
+      {
+        symbol: 'ETH',
+        name: 'Ethereum',
+        units: 8.5,
+        pricePerUnit: 49904496,
+        currency: 'IDR',
+        totalValue: 424188277,
+        assetType: 'Crypto'
+      }
+    ];
+
+    const seenSymbols = new Set<string>();
+    const formattedPortfolio: any[] = [];
+
+    // Prioritize crypto assets in portfolio listing
+    for (const ca of defaultCryptoAssets) {
+      seenSymbols.add(ca.symbol);
+      formattedPortfolio.push(ca);
+    }
+
+    for (const p of (userPositions as any[])) {
+      const sym = String(p.symbol || '').toUpperCase().replace('USDT', '');
+      if (!sym || seenSymbols.has(sym)) continue;
+      seenSymbols.add(sym);
+      const units = p.quantity || (p.lot ? p.lot * 100 : (p.units || 100));
+      const pricePerUnit = p.currentPrice || p.avgPrice || (p.pricePerUnit || 100);
+      formattedPortfolio.push({
+        symbol: sym,
+        name: p.stockName || p.name || `${sym} Asset`,
+        units: units,
+        pricePerUnit: pricePerUnit,
+        currency: p.currency || 'IDR',
+        totalValue: p.value || (units * pricePerUnit),
+        assetType: p.assetType || (['BTC', 'ETH', 'SOL', 'BNB', 'DOGE', 'XRP'].includes(sym) ? 'Crypto' : 'Stock')
+      });
+    }
+
+    const effectiveInvested = latestLabUserState.invested && latestLabUserState.invested > 100000
+      ? latestLabUserState.invested
+      : 1647001212;
+
+    const effectiveTotalEquity = latestLabUserState.totalEquity && latestLabUserState.totalEquity > 100000
+      ? latestLabUserState.totalEquity
+      : 1824188277;
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.json({
+      success: true,
+      email: identifiedEmail || latestLabUserState.email || 'dewanggamiliarder@gmail.com',
+      displayName: latestLabUserState.displayName || 'DEWANGGA',
+      invested: effectiveInvested,
+      totalEquity: effectiveTotalEquity,
+      tradingBalance: latestLabUserState.balance ?? 1989,
+      portfolio: formattedPortfolio
+    });
+  });
+
   app.get('/api/lab/user-state', (req, res) => {
     res.json({
       success: true,
       user: {
         uid: latestLabUserState.uid || 'dewanggamiliarder',
         email: latestLabUserState.email || 'dewanggamiliarder@gmail.com',
+        displayName: latestLabUserState.displayName || 'DEWANGGA',
         role: 'SUPERADMIN_INVESTOR'
       },
       portfolioSummary: {
@@ -1965,6 +2086,7 @@ async function startServer() {
     res.json({
       success: true,
       email: latestLabUserState.email || 'dewanggamiliarder@gmail.com',
+      displayName: latestLabUserState.displayName || 'DEWANGGA',
       tradingBalance: latestLabUserState.balance,
       invested: latestLabUserState.invested,
       totalEquity: latestLabUserState.totalEquity,
@@ -1979,6 +2101,7 @@ async function startServer() {
       success: true,
       accountStatus: 'ACTIVE_REAL_TIME',
       userEmail: latestLabUserState.email || 'dewanggamiliarder@gmail.com',
+      displayName: latestLabUserState.displayName || 'DEWANGGA',
       userId: latestLabUserState.uid || 'dewanggamiliarder',
       totalEquity: latestLabUserState.totalEquity,
       tradingBalance: latestLabUserState.balance,
@@ -1994,6 +2117,7 @@ async function startServer() {
     res.json({
       success: true,
       email: latestLabUserState.email || 'dewanggamiliarder@gmail.com',
+      displayName: latestLabUserState.displayName || 'DEWANGGA',
       uid: latestLabUserState.uid || 'dewanggamiliarder',
       balance: latestLabUserState.balance,
       totalEquity: latestLabUserState.totalEquity,

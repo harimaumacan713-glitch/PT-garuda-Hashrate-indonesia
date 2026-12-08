@@ -354,6 +354,7 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
           body: JSON.stringify({
             uid: activeUid,
             email: user?.email || 'dewanggamiliarder@gmail.com',
+            displayName: user?.displayName || 'DEWANGGA',
             balance,
             invested: totalInvested,
             totalEquity: virtualEquity,
