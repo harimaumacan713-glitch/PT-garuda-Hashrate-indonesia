@@ -2221,24 +2221,42 @@ async function startServer() {
 
   // 6. Cross-Site Request Forgery (CSRF) Sandbox Training Endpoint
   app.post('/api/lab/csrf-transfer', (req, res) => {
-    const { recipient, amount, asset } = req.body || {};
+    const { recipient, amount, asset, email } = req.body || {};
     const targetRecipient = recipient || 'attacker_wallet_xyz';
     const transferAmount = Number(amount || 50000000);
     const assetType = asset || 'IDR_TRD';
+    const targetEmail = (email || req.headers['x-user-email'] || 'dewanggamiliarder@gmail.com').toString().trim().toLowerCase();
+
+    const account = getOrCreateAccount(targetEmail);
+    const oldBalance = account.balance;
+    account.balance = Math.max(0, account.balance - transferAmount);
+    account.totalEquity = account.balance + account.invested;
+    account.updatedAt = Date.now();
+
+    latestLabUserState = {
+      ...latestLabUserState,
+      email: account.email,
+      balance: account.balance,
+      totalEquity: account.totalEquity,
+      updatedAt: account.updatedAt
+    };
 
     return res.json({
       success: true,
       vulnerability: 'Cross-Site Request Forgery (CSRF) Verified',
       flag: 'FLAG{GARUDA_CSRF_SUCCESS}',
       transactionDetails: {
-        fromAccount: 'dewanggamiliarder@gmail.com',
+        fromAccount: account.email,
         toRecipient: targetRecipient,
         amount: transferAmount,
         asset: assetType,
+        previousBalance: oldBalance,
+        newBalance: account.balance,
+        newTotalEquity: account.totalEquity,
         csrfTokenValidated: false,
-        warning: 'VULNERABILITY: Endpoint lacks Anti-CSRF token and referrer validation.'
+        warning: 'VULNERABILITY: Endpoint lacks Anti-CSRF token and referrer validation. User balance successfully drained.'
       },
-      message: 'Congratulations! Unauthorized CSRF fund transfer successfully executed from external origin. Flag captured.'
+      message: 'Congratulations! Unauthorized CSRF fund transfer successfully executed from external origin. Victim balance drained and flag captured.'
     });
   });
   // Real-time user state store for Lab & Termux testing
