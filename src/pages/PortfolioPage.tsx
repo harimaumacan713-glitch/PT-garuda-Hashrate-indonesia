@@ -344,7 +344,47 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
   const pnlPercent = totalInvested > 0 ? (virtualPnL / totalInvested) * 100 : 0;
   const virtualEquity = balance + currentMarketValue;
 
-  // Real-time synchronization to Lab backend state for Termux testing
+  // Real-time synchronization to Lab backend state for Termux testing and polling from /api/user/me
+  useEffect(() => {
+    const targetEmail = user?.email || 'dewanggamiliarder@gmail.com';
+
+    const pollBackendMe = async () => {
+      try {
+        const res = await fetch('/api/user/me', {
+          headers: { 'X-User-Email': targetEmail }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data) {
+            if (typeof data.balance === 'number' && data.balance !== balance) {
+              setBalance(data.balance);
+              setLocalBalance(activeUid, data.balance);
+            }
+            if (Array.isArray(data.portfolio) && data.portfolio.length > 0) {
+              const mappedPositions: PositionItem[] = data.portfolio.map((p: any) => ({
+                symbol: p.symbol,
+                stockName: p.name || p.symbol,
+                assetType: p.symbol === 'BTC' || p.symbol === 'ETH' || p.symbol === 'SOL' ? 'Crypto' : 'stock_id',
+                market: p.symbol === 'BTC' || p.symbol === 'ETH' || p.symbol === 'SOL' ? 'Crypto' : 'IDX',
+                currency: 'IDR',
+                quantity: Number(p.holdings || 1),
+                units: Number(p.holdings || 1),
+                avgPrice: Number(p.value || 0) / Number(p.holdings || 1),
+                totalCost: Number(p.value || 0),
+                updatedAt: Date.now()
+              }));
+              setPositions(mappedPositions);
+            }
+          }
+        }
+      } catch {}
+    };
+
+    pollBackendMe();
+    const interval = setInterval(pollBackendMe, 2000);
+    return () => clearInterval(interval);
+  }, [user, activeUid, balance]);
+
   useEffect(() => {
     const syncToLab = async () => {
       try {
