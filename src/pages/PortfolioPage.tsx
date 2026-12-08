@@ -60,6 +60,43 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
   const [positions, setPositions] = useState<PositionItem[]>(() => getLocalPositions(activeUid));
   const [orders, setOrders] = useState<OrderItem[]>(() => getLocalOrders(activeUid));
   const [transactions, setTransactions] = useState<any[]>(() => getLocalTransactions(activeUid));
+
+  // Initial fetch from backend /api/user/me on mount to ensure fresh server state
+  useEffect(() => {
+    const targetEmail = user?.email || 'dewanggamiliarder@gmail.com';
+    const fetchInitialBackendState = async () => {
+      try {
+        const res = await fetch('/api/user/me', {
+          headers: { 'X-User-Email': targetEmail }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data) {
+            if (typeof data.balance === 'number') {
+              setBalance(data.balance);
+              setLocalBalance(activeUid, data.balance);
+            }
+            if (Array.isArray(data.portfolio) && data.portfolio.length > 0) {
+              const mappedPositions: PositionItem[] = data.portfolio.map((p: any) => ({
+                symbol: p.symbol,
+                stockName: p.name || p.symbol,
+                assetType: p.symbol === 'BTC' || p.symbol === 'ETH' || p.symbol === 'SOL' ? 'Crypto' : 'stock_id',
+                market: p.symbol === 'BTC' || p.symbol === 'ETH' || p.symbol === 'SOL' ? 'Crypto' : 'IDX',
+                currency: 'IDR',
+                quantity: Number(p.holdings || 1),
+                units: Number(p.holdings || 1),
+                avgPrice: Number(p.value || 0) / Number(p.holdings || 1),
+                totalCost: Number(p.value || 0),
+                updatedAt: Date.now()
+              }));
+              setPositions(mappedPositions);
+            }
+          }
+        }
+      } catch {}
+    };
+    fetchInitialBackendState();
+  }, [user, activeUid]);
   const [historyFilter, setHistoryFilter] = useState<'ALL' | 'REALIZED'>('ALL');
   const [historySearch, setHistorySearch] = useState('');
   const [showBuyPage, setShowBuyPage] = useState<string | null>(null);
