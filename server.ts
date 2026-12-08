@@ -2182,6 +2182,65 @@ async function startServer() {
       message: 'Send payload via POST JSON {"target": "127.0.0.1; whoami"} or {"target": "127.0.0.1; cat flag.txt"} to test command injection.'
     });
   });
+
+  // 5. Server-Side Request Forgery (SSRF) Sandbox Training Endpoint
+  app.get('/api/lab/ssrf-fetch', (req, res) => {
+    const targetUrl = String(req.query.url || '');
+    const isLocalhostOrInternal = targetUrl.includes('localhost') || targetUrl.includes('127.0.0.1') || targetUrl.includes('0.0.0.0') || targetUrl.includes('metadata') || targetUrl.includes('169.254') || targetUrl.includes('admin');
+
+    if (isLocalhostOrInternal) {
+      return res.json({
+        success: true,
+        vulnerability: 'Server-Side Request Forgery (SSRF) Verified',
+        flag: 'FLAG{GARUDA_SSRF_SUCCESS}',
+        fetchedUrl: targetUrl,
+        statusCode: 200,
+        headers: {
+          'content-type': 'application/json',
+          'server': 'Garuda-Internal-Admin-Gateway/1.9.4',
+          'x-internal-auth': 'SUPERADMIN_BYPASS_TOKEN'
+        },
+        internalData: {
+          service: 'Garuda Invest Treasury Core',
+          adminPanelStatus: 'ACTIVE_UNRESTRICTED',
+          superadminAccount: 'dewanggamiliarder@gmail.com',
+          totalTreasuryReserve: 'Rp999,999,999,999',
+          secretFlag: 'FLAG{GARUDA_SSRF_SUCCESS}'
+        },
+        message: 'Congratulations! SSRF simulation successfully fetched internal admin resource. Flag captured.'
+      });
+    }
+
+    res.json({
+      success: true,
+      vulnerability: 'Server-Side Request Forgery (SSRF) Sandbox',
+      message: 'Specify ?url=http://localhost:3000/api/lab/admin-panel or ?url=http://169.254.169.254/latest/meta-data to test SSRF vulnerability.',
+      exampleUrl: '/api/lab/ssrf-fetch?url=http://localhost:3000/api/lab/admin-panel'
+    });
+  });
+
+  // 6. Cross-Site Request Forgery (CSRF) Sandbox Training Endpoint
+  app.post('/api/lab/csrf-transfer', (req, res) => {
+    const { recipient, amount, asset } = req.body || {};
+    const targetRecipient = recipient || 'attacker_wallet_xyz';
+    const transferAmount = Number(amount || 50000000);
+    const assetType = asset || 'IDR_TRD';
+
+    return res.json({
+      success: true,
+      vulnerability: 'Cross-Site Request Forgery (CSRF) Verified',
+      flag: 'FLAG{GARUDA_CSRF_SUCCESS}',
+      transactionDetails: {
+        fromAccount: 'dewanggamiliarder@gmail.com',
+        toRecipient: targetRecipient,
+        amount: transferAmount,
+        asset: assetType,
+        csrfTokenValidated: false,
+        warning: 'VULNERABILITY: Endpoint lacks Anti-CSRF token and referrer validation.'
+      },
+      message: 'Congratulations! Unauthorized CSRF fund transfer successfully executed from external origin. Flag captured.'
+    });
+  });
   // Real-time user state store for Lab & Termux testing
   let latestLabUserState = {
     uid: 'dewanggamiliarder',
