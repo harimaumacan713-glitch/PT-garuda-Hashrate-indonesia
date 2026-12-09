@@ -14,10 +14,9 @@ import {
   useSourceHealth 
 } from '../datalayer';
 import { GlobalIndexData } from '../datalayer/types';
-import { GlobalMarketHeatmap } from './GlobalMarketHeatmap';
 import { BloombergGPChartModal } from './BloombergGPChartModal';
 
-export type TerminalMarketCategory = 'ALL' | 'EQUITIES' | 'CRYPTO' | 'FX' | 'COMMODITIES' | 'SATELIT';
+export type TerminalMarketCategory = 'ALL' | 'EQUITIES' | 'CRYPTO' | 'FX' | 'COMMODITIES';
 
 interface GlobalMarketTerminalProps {
   className?: string;
@@ -131,8 +130,7 @@ export function GlobalMarketTerminal({ className, onClose, standalone = false }:
             { id: 'EQUITIES', label: '2) EQUITY INDICES' },
             { id: 'CRYPTO', label: '3) CRYPTO' },
             { id: 'FX', label: '4) FOREX & DXY' },
-            { id: 'COMMODITIES', label: '5) COMMODITIES' },
-            { id: 'SATELIT', label: '6) 🌍 SATELIT TRANSAKSI' }
+            { id: 'COMMODITIES', label: '5) COMMODITIES' }
           ].map((tab) => {
             const isActive = activeCategory === tab.id;
             return (
@@ -153,8 +151,7 @@ export function GlobalMarketTerminal({ className, onClose, standalone = false }:
         </div>
 
         {/* Search & View Mode */}
-        {activeCategory !== 'SATELIT' && (
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2 top-2" />
               <input
@@ -180,7 +177,6 @@ export function GlobalMarketTerminal({ className, onClose, standalone = false }:
               </button>
             </div>
           </div>
-        )}
       </div>
 
       {/* 3. GLOBAL MARKET STATUS TICKER STRIP */}
@@ -201,14 +197,6 @@ export function GlobalMarketTerminal({ className, onClose, standalone = false }:
 
       {/* 4. MAIN WORKSPACE */}
       <div className="p-2 sm:p-3 overflow-y-auto max-h-[calc(100vh-220px)] space-y-4 bg-[#03060C]">
-        {activeCategory === 'SATELIT' ? (
-          <div className="space-y-2">
-            <div className="text-[11px] font-mono text-[#94A3B8] uppercase px-1">
-              // GLOBAL MARKET TREEMAP HEATMAP (REAL-TIME WEIGHTED VIZ)
-            </div>
-            <GlobalMarketHeatmap compact={false} />
-          </div>
-        ) : (
           <div className="space-y-4">
             
             {/* EQUITIES SECTION */}
@@ -375,7 +363,6 @@ export function GlobalMarketTerminal({ className, onClose, standalone = false }:
             )}
 
           </div>
-        )}
       </div>
 
       {/* 5. BLOOMBERG GP CHART MODAL (REALTIME LIVE TICK CHART) */}

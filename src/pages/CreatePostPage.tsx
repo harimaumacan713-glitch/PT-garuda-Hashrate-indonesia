@@ -10,6 +10,7 @@ import { db, auth } from '../lib/firebase';
 import { ref, push, set, get } from 'firebase/database';
 import { UserProfileAvatar } from '../components/UserProfileAvatar';
 import { getLocalProfile, setLocalProfile } from '../lib/profileManager';
+import { MetaVerifiedBadge, isMetaVerifiedUser } from '../components/MetaVerifiedBadge';
 
 interface CreatePostPageProps {
   onClose: () => void;
@@ -213,6 +214,7 @@ export function CreatePostPage({
       const finalDisplayName = displayName || defaultDisplayName;
       const finalAvatarId = avatarId || 'avatar_1';
       const finalPhotoUrl = customPhotoUrl || null;
+      const isVerifiedAuthor = isDewangga || isMetaVerifiedUser(finalAuthor, finalDisplayName, activeUid);
 
       const postData = {
         id: postId,
@@ -222,7 +224,7 @@ export function CreatePostPage({
         avatar: finalPhotoUrl || null,
         avatarId: finalAvatarId,
         photoUrl: finalPhotoUrl,
-        isVerified: isDewangga,
+        isVerified: isVerifiedAuthor,
         text: cleanText,
         tags: extractedTags.length > 0 ? extractedTags : null,
         audience,
@@ -338,15 +340,8 @@ export function CreatePostPage({
               <span className="text-[14px] font-bold text-gray-900 leading-tight">
                 {displayName || username}
               </span>
-              {(username?.toLowerCase() === 'dewanggamiliarder' || 
-                username?.toLowerCase() === 'brusasekuritas' || 
-                username?.toLowerCase() === 'bursasekuritas' || 
-                (displayName && displayName.toLowerCase().includes('brusa')) ||
-                isDewanggaUser) && (
-                <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#1D9BF0] fill-current inline-block shrink-0" aria-label="Verified">
-                  <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.67-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.34 2.19c-1.39-.46-2.9-.2-3.91.81s-1.27 2.52-.81 3.91c-1.31.67-2.19 1.91-2.19 3.34s.88 2.67 2.19 3.34c-.46 1.39-.2 2.9.81 3.91s2.52 1.27 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.67-.88 3.34-2.19c1.39.46 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z" fill="#1D9BF0"/>
-                  <polygon points="9.5,14.8 6.7,12 7.7,11 9.5,12.8 14.8,7.5 15.8,8.5" fill="#FFFFFF"/>
-                </svg>
+              {(isMetaVerifiedUser(username, displayName, activeUid) || isDewanggaUser) && (
+                <MetaVerifiedBadge className="w-4 h-4" />
               )}
             </div>
             <span className="text-[11px] text-gray-400 font-medium">@{username}</span>

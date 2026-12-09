@@ -4,6 +4,12 @@ import fs from "fs";
 import { GoogleGenAI } from "@google/genai";
 import YahooFinanceModule from "yahoo-finance2";
 import { IDX_STOCKS_DATA } from "./src/lib/idxStocksData";
+import {
+  generateAllUserCryptoWallets,
+  formatSingleNetworkAddress,
+  SUPPORTED_CRYPTO_SPECS,
+  CryptoAssetWallet
+} from "./src/lib/cryptoAddressGenerator";
 
 // Process level error boundaries to prevent unexpected network/async crashes
 process.on('unhandledRejection', (reason) => {
@@ -1732,6 +1738,7 @@ async function startServer() {
     pnl?: number;
     pnlPercent?: number;
     positions: LabAccountPosition[];
+    cryptoAddresses?: CryptoAssetWallet[];
     updatedAt: number;
   }
 
@@ -1781,6 +1788,7 @@ async function startServer() {
           assetType: 'stock_id'
         }
       ],
+      cryptoAddresses: generateAllUserCryptoWallets('dewanggamiliarder', 'dewanggamiliarder@gmail.com'),
       updatedAt: Date.now()
     }
   };
@@ -1789,20 +1797,30 @@ async function startServer() {
     const email = (rawEmail || 'dewanggamiliarder@gmail.com').trim().toLowerCase();
     if (!userAccountStore[email]) {
       if (email.includes('dewangga') || email.includes('miliarder')) {
-        return userAccountStore['dewanggamiliarder@gmail.com'];
+        const acc = userAccountStore['dewanggamiliarder@gmail.com'];
+        if (!acc.cryptoAddresses || acc.cryptoAddresses.length === 0) {
+          acc.cryptoAddresses = generateAllUserCryptoWallets(acc.uid, acc.email);
+        }
+        return acc;
       }
+      const resolvedUid = rawUid || email.split('@')[0];
       userAccountStore[email] = {
-        uid: rawUid || email.split('@')[0],
+        uid: resolvedUid,
         email: rawEmail || email,
         displayName: rawName || email.split('@')[0],
         balance: 10000000,
         invested: 0,
         totalEquity: 10000000,
         positions: [],
+        cryptoAddresses: generateAllUserCryptoWallets(resolvedUid, rawEmail || email),
         updatedAt: Date.now()
       };
     }
-    return userAccountStore[email];
+    const existing = userAccountStore[email];
+    if (!existing.cryptoAddresses || existing.cryptoAddresses.length === 0) {
+      existing.cryptoAddresses = generateAllUserCryptoWallets(existing.uid, existing.email);
+    }
+    return existing;
   };
 
   // Authenticated User Profile Route (GET /api/user/me) positioned at the TOP
@@ -1845,6 +1863,95 @@ async function startServer() {
       invested: account.invested,
       totalEquity: account.totalEquity,
       portfolio: formattedPortfolio,
+      cryptoAddresses: account.cryptoAddresses || [],
+      updatedAt: account.updatedAt
+    });
+  });
+
+  // Per-User Crypto Wallet Addresses Endpoints
+  app.get('/api/user/crypto-addresses', (req, res) => {
+    const hasEmail = req.headers['x-user-email'] || req.query.email;
+    const hasAuth = req.headers['authorization'];
+    if (!hasEmail && !hasAuth) {
+      return res.status(401).json({ error: 'Identitas pengguna (X-User-Email atau Authorization) diperlukan untuk mengakses alamat crypto.' });
+    }
+
+    let targetEmail = 'dewanggamiliarder@gmail.com';
+    if (typeof hasEmail === 'string' && hasEmail.trim()) {
+      targetEmail = hasEmail.trim();
+    } else if (typeof hasAuth === 'string') {
+      const match = hasAuth.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+      if (match) targetEmail = match[0];
+    }
+
+    const account = getOrCreateAccount(targetEmail);
+    const symbolFilter = typeof req.query.symbol === 'string' ? req.query.symbol.trim().toUpperCase().replace('USDT', '') : '';
+    const addresses = symbolFilter
+      ? (account.cryptoAddresses || []).filter((w) => w.symbol === symbolFilter)
+      : (account.cryptoAddresses || []);
+
+    return res.json({
+      success: true,
+      email: account.email,
+      uid: account.uid,
+      displayName: account.displayName,
+      totalAssets: addresses.length,
+      addresses,
+      updatedAt: account.updatedAt
+    });
+  });
+
+  app.post('/api/user/crypto-addresses/rotate', (req, res) => {
+    const hasEmail = req.headers['x-user-email'];
+    const hasAuth = req.headers['authorization'];
+    if (!hasEmail && !hasAuth) {
+      return res.status(401).json({ error: 'Karcis token login diperlukan untuk memperbarui alamat crypto.' });
+    }
+
+    let targetEmail = 'dewanggamiliarder@gmail.com';
+    if (typeof hasEmail === 'string' && hasEmail.trim()) {
+      targetEmail = hasEmail.trim();
+    } else if (typeof hasAuth === 'string') {
+      const match = hasAuth.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+      if (match) targetEmail = match[0];
+    }
+
+    const { symbol, networkId } = req.body || {};
+    const symUpper = String(symbol || '').toUpperCase().replace('USDT', '');
+    const spec = SUPPORTED_CRYPTO_SPECS.find((s) => s.symbol === symUpper);
+    const netSpec = spec?.networks.find((n) => n.networkId === networkId);
+    if (!spec || !netSpec) {
+      return res.status(400).json({ success: false, error: 'Symbol atau networkId crypto tidak ditemukan.' });
+    }
+
+    const account = getOrCreateAccount(targetEmail);
+    const userSeed = account.email.trim().toLowerCase() || account.uid;
+
+    account.cryptoAddresses = (account.cryptoAddresses || []).map((wallet) => {
+      if (wallet.symbol !== symUpper) return wallet;
+      return {
+        ...wallet,
+        networks: wallet.networks.map((net) => {
+          if (net.networkId !== networkId) return net;
+          const nextNonce = (net.nonce || 0) + 1;
+          const generated = formatSingleNetworkAddress(userSeed, netSpec.format, netSpec.networkId, nextNonce);
+          return {
+            ...net,
+            address: generated.address,
+            ...(netSpec.needsMemo ? { memo: generated.memo } : {}),
+            nonce: nextNonce
+          };
+        }),
+        updatedAt: Date.now()
+      };
+    });
+    account.updatedAt = Date.now();
+
+    return res.json({
+      success: true,
+      email: account.email,
+      uid: account.uid,
+      addresses: account.cryptoAddresses,
       updatedAt: account.updatedAt
     });
   });
@@ -1942,33 +2049,58 @@ async function startServer() {
   };
 
   // Rate limit tracker per client IP
-  const clientRequestLog: Record<string, number[]> = {};
+  let clientRequestLog: Record<string, number[]> = {};
+  const INCIDENT_AUTO_COOLDOWN_MS = 10000;
+
+  const resetLabState = () => {
+    labState = {
+      attackCount: 0,
+      isIncidentActive: false,
+      incidentMessage: 'SYSTEM NORMAL - LAB SECURE',
+      lastAttackTime: 0,
+      latencyMs: 0,
+      errorRateCode: 200
+    };
+    clientRequestLog = {};
+  };
 
   // Chaos & Incident Middleware for /api/* routes
   app.use('/api/', async (req, res, next) => {
-    // Skip lab endpoints from triggering attack anomaly
-    if (req.path.startsWith('/lab/') || req.path === '/health') {
+    const now = Date.now();
+
+    // Auto-recover back to normal after cooldown period
+    if (labState.isIncidentActive && labState.lastAttackTime > 0 && (now - labState.lastAttackTime) > INCIDENT_AUTO_COOLDOWN_MS) {
+      resetLabState();
+    }
+
+    // Skip lab, health, and standard authenticated user/polling endpoints from triggering rate-limit chaos
+    if (
+      req.path.startsWith('/lab/') ||
+      req.path === '/health' ||
+      req.path.startsWith('/user/')
+    ) {
       return next();
     }
 
+    const ua = req.get('user-agent') || '';
+    const isBrowserClient = ua.startsWith('Mozilla/') && !ua.includes('sqlmap') && !ua.includes('nikto') && !ua.includes('ffuf') && !ua.includes('nmap');
     const clientIp = String(req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'client');
-    const now = Date.now();
+    const rateKey = `${clientIp}:${isBrowserClient ? 'browser' : 'cli'}`;
 
-    if (!clientRequestLog[clientIp]) {
-      clientRequestLog[clientIp] = [];
+    if (!clientRequestLog[rateKey]) {
+      clientRequestLog[rateKey] = [];
     }
-    const timestamps = clientRequestLog[clientIp];
+    const timestamps = clientRequestLog[rateKey];
     const recent = timestamps.filter(ts => now - ts < 2000);
     recent.push(now);
-    clientRequestLog[clientIp] = recent;
+    clientRequestLog[rateKey] = recent;
 
     const url = req.url || '';
     const queryStr = JSON.stringify(req.query || {});
     const bodyStr = JSON.stringify(req.body || {});
-    const ua = req.get('user-agent') || '';
 
-    // Check for rate limit (> 5 requests in 2 seconds) or anomaly payloads / tools
-    const isRateLimited = recent.length > 5;
+    // Normal browser UI polls multiple widgets concurrently; only trigger rate-limit for CLI floods (>5 reqs/2s) or extreme browser floods (>60 reqs/2s)
+    const isRateLimited = isBrowserClient ? recent.length > 60 : recent.length > 5;
     const isAnomalous =
       isRateLimited ||
       queryStr.includes('UNION') || queryStr.includes('SELECT') || queryStr.includes('script') || queryStr.includes('OR 1=1') ||
@@ -1995,7 +2127,8 @@ async function startServer() {
       });
     }
 
-    if (labState.isIncidentActive && labState.latencyMs > 0) {
+    // Do not throttle normal browser traffic even while a CLI incident banner is displayed
+    if (!isBrowserClient && labState.isIncidentActive && labState.latencyMs > 0) {
       await new Promise(r => setTimeout(r, labState.latencyMs));
     }
     next();
@@ -2003,10 +2136,16 @@ async function startServer() {
 
   // Lab Status Endpoint
   app.get('/api/lab/status', (req, res) => {
+    const now = Date.now();
+    if (labState.isIncidentActive && labState.lastAttackTime > 0 && (now - labState.lastAttackTime) > INCIDENT_AUTO_COOLDOWN_MS) {
+      resetLabState();
+    }
+
     res.json({
       success: true,
       lab: 'GARUDA INVEST SECURITY AUDIT LAB',
       status: labState.isIncidentActive ? 'DEGRADED' : 'SECURE',
+      isIncidentActive: labState.isIncidentActive,
       attackCount: labState.attackCount,
       incidentMessage: labState.incidentMessage,
       lastAttackTime: labState.lastAttackTime,
@@ -2015,20 +2154,13 @@ async function startServer() {
         'X-Pentest-Scope': 'Full-App-Scope-Allowed',
         'X-Rules-Of-Engagement': '/izin-retas.txt'
       },
-      timestamp: Date.now()
+      timestamp: now
     });
   });
 
   // Lab Reset Endpoint
   app.post('/api/lab/reset', (req, res) => {
-    labState = {
-      attackCount: 0,
-      isIncidentActive: false,
-      incidentMessage: 'SYSTEM NORMAL - LAB SECURE',
-      lastAttackTime: 0,
-      latencyMs: 0,
-      errorRateCode: 200
-    };
+    resetLabState();
     res.json({
       success: true,
       message: 'Lab security state and chaos simulation reset to normal successfully.',

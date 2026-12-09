@@ -42,14 +42,24 @@ function AppContent() {
 
   // Poll lab status for security incident and rate limit triggers every 2 seconds
   React.useEffect(() => {
+    let isFirstCheck = true;
     const checkLabStatus = async () => {
       try {
         const res = await fetch('/api/lab/status');
         if (res.ok) {
           const data = await res.json();
           if (data && data.success) {
+            const isActive = !!data.isIncidentActive || data.status === 'DEGRADED';
+            // On initial page load/restart, clear stale rate-limit state so system returns to normal
+            if (isFirstCheck && isActive && String(data.incidentMessage || '').includes('Rate Limit Exceeded')) {
+              isFirstCheck = false;
+              await fetch('/api/lab/reset', { method: 'POST' });
+              setIncidentData({ isIncidentActive: false, incidentMessage: '' });
+              return;
+            }
+            isFirstCheck = false;
             setIncidentData({
-              isIncidentActive: !!data.isIncidentActive || data.status === 'DEGRADED',
+              isIncidentActive: isActive,
               incidentMessage: data.incidentMessage || '⚠️ SECURITY ALERT: Server Under Attack / Rate Limit Active'
             });
           }

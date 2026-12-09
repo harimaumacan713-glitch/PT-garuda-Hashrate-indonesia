@@ -15,7 +15,8 @@ import {
   CheckCircle2,
   Zap,
   Share2,
-  Lock
+  Lock,
+  QrCode
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
@@ -28,6 +29,7 @@ import { DepositPage } from './DepositPage';
 import { StockbitPerformancePage } from './StockbitPerformancePage';
 import { StockbitShareModal } from '../components/StockbitShareModal';
 import { DepositLockedModal } from '../components/DepositLockedModal';
+import { CryptoWalletAddressModal } from '../components/CryptoWalletAddressModal';
 import { AssetLogo } from '../components/AssetLogo';
 import { MyInvestmentCard } from '../components/MyInvestmentCard';
 import { StockbitHoldingCard } from '../components/StockbitHoldingCard';
@@ -49,6 +51,7 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
   const [activeTab, setActiveTab] = useState<'PORTFOLIO' | 'ORDER' | 'HISTORY'>('PORTFOLIO');
   const [assetCategoryFilter, setAssetCategoryFilter] = useState<'ALL' | 'IDX' | 'CRYPTO' | 'US'>('ALL');
   const [showDeposit, setShowDeposit] = useState(false);
+  const [showCryptoWallets, setShowCryptoWallets] = useState(false);
   const [showDepositLockedModal, setShowDepositLockedModal] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showPerformanceModal, setShowPerformanceModal] = useState(false);
@@ -599,6 +602,18 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
                   <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded flex items-center gap-1">
                     <Lock className="w-2.5 h-2.5" />
                     Kunci
+                  </span>
+                </button>
+                <button 
+                  onClick={() => { setShowMoreMenu(false); setShowCryptoWallets(true); }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-gray-50 flex items-center justify-between text-gray-800"
+                >
+                  <div className="flex items-center gap-2">
+                    <QrCode className="w-4 h-4 text-[#00AA5B]" />
+                    <span>Alamat Wallet Crypto</span>
+                  </div>
+                  <span className="text-[9.5px] bg-emerald-50 text-[#00AA5B] font-bold px-1.5 py-0.5 rounded border border-emerald-200/60">
+                    Baru
                   </span>
                 </button>
                 <button 
@@ -1173,6 +1188,11 @@ export function PortfolioPage({ onOpenProfile }: { onOpenProfile?: () => void })
         isOpen={showDepositLockedModal}
         onClose={() => setShowDepositLockedModal(false)}
       />
+
+      {/* Crypto Wallet Address Modal */}
+      {showCryptoWallets && (
+        <CryptoWalletAddressModal onClose={() => setShowCryptoWallets(false)} />
+      )}
     </div>
   );
 }

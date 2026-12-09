@@ -21,6 +21,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { LOGO_JAGO } from '../lib/depositLogos';
 import { AvatarSelectorModal, UserProfileAvatar } from '../components/AvatarSelectorModal';
 import { DepositLockedModal } from '../components/DepositLockedModal';
+import { CryptoWalletAddressModal } from '../components/CryptoWalletAddressModal';
+import { MetaVerifiedBadge } from '../components/MetaVerifiedBadge';
 import { creditDepositToUser, getLocalBalance, setLocalBalance, getLocalTransactions } from '../lib/depositManager';
 import { getLocalProfile, saveUserProfile, setLocalProfile } from '../lib/profileManager';
 
@@ -29,22 +31,7 @@ type ProfilePageProps = {
 };
 
 export const BlueVerifiedBadge = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg 
-    viewBox="0 0 24 24" 
-    className={cn("inline-block shrink-0", className)} 
-    fill="none" 
-    aria-label="Verified Account"
-    title="Akun Resmi Terverifikasi (Centang Biru)"
-  >
-    <path 
-      d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.67-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.34 2.19c-1.39-.46-2.9-.2-3.91.81s-1.27 2.52-.81 3.91c-1.31.67-2.19 1.91-2.19 3.34s.88 2.67 2.19 3.34c-.46 1.39-.2 2.9.81 3.91s2.52 1.27 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.67-.88 3.34-2.19c1.39.46 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z" 
-      fill="#1D9BF0" 
-    />
-    <path 
-      d="M10.2 15.6l-3.3-3.3 1.4-1.4 1.9 1.9 4.9-4.9 1.4 1.4-6.3 6.3z" 
-      fill="#FFFFFF" 
-    />
-  </svg>
+  <MetaVerifiedBadge className={className} />
 );
 
 export function ProfilePage({ onClose }: ProfilePageProps) {
@@ -52,6 +39,7 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
   // Default view is 'menu' as shown in Stockbit main profile menu screenshot
   const [subView, setSubView] = useState<'menu' | 'profile' | 'edit' | 'deposit'>('menu');
   const [showWithdraw, setShowWithdraw] = useState(false);
+  const [showCryptoAddresses, setShowCryptoAddresses] = useState(false);
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const activeUid = user ? user.uid : (localStorage.getItem('pstock_active_uid') || 'demo_user');
@@ -552,6 +540,10 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
     return <WithdrawPage onBack={() => setShowWithdraw(false)} />;
   }
 
+  if (showCryptoAddresses) {
+    return <CryptoWalletAddressModal onClose={() => setShowCryptoAddresses(false)} />;
+  }
+
   // Cat Avatar SVG Component matching user screenshot
   const CatAvatar = ({ size = "16" }: { size?: string }) => (
     <div className={cn("rounded-full overflow-hidden bg-blue-100 flex items-center justify-center border border-gray-200 shadow-xs shrink-0", size === '20' ? 'w-20 h-20' : size === '16' ? 'w-16 h-16' : 'w-10 h-10')}>
@@ -751,6 +743,7 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
               <SectionHeader title="Akun" />
               <MenuItem icon={User} title="Akun" onClick={() => setSubView('edit')} />
               <MenuItem icon={Landmark} title="Rekening Bank" onClick={() => setShowWithdraw(true)} />
+              <MenuItem icon={Wallet} title="Alamat Aset Crypto" isNew={true} onClick={() => setShowCryptoAddresses(true)} />
               <MenuItem icon={FileText} title="E-Statement" />
 
               <SectionHeader title="Keamanan" />
@@ -828,7 +821,7 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
                     <label className="text-xs text-[#008751] font-bold block uppercase tracking-wider">Username Akun (@)</label>
                   </div>
                   {(username?.toLowerCase() === 'dewanggamiliarder' || username?.toLowerCase() === 'brusasekuritas' || username?.toLowerCase() === 'bursasekuritas' || user?.email?.startsWith('dewanggamiliarder')) && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#1D9BF0] bg-blue-50 border border-blue-200/60 px-2 py-0.5 rounded-full">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#0095F6] bg-blue-50 border border-blue-200/60 px-2 py-0.5 rounded-full">
                       <BlueVerifiedBadge className="w-3 h-3" />
                       <span>Centang Biru Aktif</span>
                     </span>

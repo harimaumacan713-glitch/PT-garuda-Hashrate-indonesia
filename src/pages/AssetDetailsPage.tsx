@@ -4,7 +4,7 @@ import {
   LineChart as LineChartIcon, ChevronDown, Moon, 
   Maximize2, Search, ThumbsUp, ThumbsDown, 
   MessageCircle, SlidersHorizontal, CheckCircle2, MoreHorizontal,
-  Eye, EyeOff, Sparkles, Sliders, Zap, Check
+  Eye, EyeOff, Sparkles, Sliders, Zap, Check, Wallet
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { ResponsiveContainer, AreaChart, Area, YAxis, ReferenceLine, Tooltip } from 'recharts';
@@ -24,6 +24,7 @@ import { FinancialStatementsView } from '../components/FinancialStatementsView';
 import { CompanyProfileView } from '../components/CompanyProfileView';
 import { detectAssetType, getAssetEngine, DEFAULT_USD_TO_IDR } from '../engines';
 import { getLocalPosition } from '../lib/portfolioManager';
+import { CryptoWalletAddressModal } from '../components/CryptoWalletAddressModal';
 
 interface AssetDetailsPageProps {
   symbol: string;
@@ -74,6 +75,7 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
   const [buyOrderInitialMode, setBuyOrderInitialMode] = useState<'fast' | 'limit'>('fast');
   const [showPortfolioDetail, setShowPortfolioDetail] = useState(false);
   const [showCreatePost, setShowCreatePost] = useState(false);
+  const [showCryptoWalletModal, setShowCryptoWalletModal] = useState(false);
   const [isStarred, setIsStarred] = useState(false);
 
   // Firebase assetPrices sync
@@ -427,7 +429,7 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
     {
       id: 1,
       author: 'Taufik230295',
-      isVerified: true,
+      isVerified: false,
       avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80',
       time: '16 Aug 26, 10:30',
       text: 'Bullish momentum dan akumulasi berkelanjutan di pasar reguler.',
@@ -562,13 +564,22 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
         </div>
 
         {/* CATEGORY / TAG PILLS */}
-        <div className="flex items-center gap-2 mt-2.5">
+        <div className="flex items-center flex-wrap gap-2 mt-2.5">
           <span className="border border-[#00AA5B] text-[#00AA5B] text-[11px] font-medium px-2 py-0.5 rounded">
             {displaySymbol === 'TRUE' ? 'Developer Properti' : (assetType === 'crypto' ? 'Cryptocurrency' : assetType === 'stock_us' ? 'US Equity' : 'Saham IDX')}
           </span>
           <span className="border border-cyan-500 text-cyan-600 text-[11px] font-medium px-2 py-0.5 rounded">
             {displaySymbol === 'TRUE' ? 'DBX' : (assetType === 'crypto' ? '24/7 Trading' : (assetType === 'stock_us' ? 'NYSE/NASDAQ' : 'Papan Utama BEI'))}
           </span>
+          {assetType === 'crypto' && (
+            <button
+              onClick={() => setShowCryptoWalletModal(true)}
+              className="border border-[#00AA5B]/40 bg-emerald-50 text-[#008040] hover:bg-emerald-100 text-[11px] font-bold px-2.5 py-0.5 rounded flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <Wallet className="w-3 h-3" />
+              <span>Alamat Wallet {displaySymbol}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -988,6 +999,14 @@ export function AssetDetailsPage({ symbol, onBack }: AssetDetailsPageProps) {
         <CreatePostPage 
           defaultSymbol={displaySymbol}
           onClose={() => setShowCreatePost(false)} 
+        />
+      )}
+
+      {/* CRYPTO WALLET ADDRESS MODAL */}
+      {showCryptoWalletModal && (
+        <CryptoWalletAddressModal
+          initialSymbol={displaySymbol}
+          onClose={() => setShowCryptoWalletModal(false)}
         />
       )}
     </div>

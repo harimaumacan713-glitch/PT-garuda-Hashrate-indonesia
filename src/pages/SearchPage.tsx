@@ -40,7 +40,6 @@ import { ResearchReaderModal, ResearchItem } from '../components/ResearchReaderM
 import { IHSGRealtimeChart } from '../components/IHSGRealtimeChart';
 import { WatchlistKOL } from '../components/WatchlistKOL';
 import { StockbitQuickMenuRow } from '../components/StockbitQuickMenuRow';
-import { RealWorldMacroMap } from '../components/RealWorldMacroMap';
 import { MarketQuickMenuModal, QuickMenuType } from '../components/MarketQuickMenuModal';
 
 // Unboxing Saham Research Articles with Realistic Photographic Backgrounds
@@ -984,13 +983,10 @@ export function SearchPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
           </div>
         ) : activeTab === 'GLOBAL' ? (
           /* ========================================================= */
-          /* VIEW 3: GLOBAL ASSETS & CRYPTO & REAL WORLD MACRO MAP */
+          /* VIEW 3: GLOBAL ASSETS & CRYPTO */
           /* ========================================================= */
           <div className="p-4 space-y-3">
-            {/* Real Interactive Leaflet World Map (CartoDB Dark Matter / Real GeoData) */}
-            <RealWorldMacroMap className="rounded-2xl overflow-hidden border border-gray-200/90 shadow-xs" />
-
-            <div className="flex items-center justify-between text-[11px] font-bold text-gray-400 uppercase tracking-wider pt-2 mb-1">
+            <div className="flex items-center justify-between text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">
               <span>Saham Global & Crypto ({ALL_GLOBAL_ASSETS.filter(a => a.category !== 'Saham IDX').length})</span>
               <span>Harga (USD)</span>
             </div>

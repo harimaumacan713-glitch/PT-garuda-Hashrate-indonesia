@@ -3,13 +3,14 @@ import {
   ChevronLeft, History, Headphones, Copy, Check, Info, ChevronRight, 
   X, QrCode, CheckCircle2, AlertCircle, Clock, Landmark, ArrowRight, 
   HelpCircle, MessageSquare, PhoneCall, ShieldCheck, Sparkles, ExternalLink,
-  Lock
+  Lock, Wallet
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
 import { db, auth } from '../lib/firebase';
 import { ref, onValue, set, push, serverTimestamp } from 'firebase/database';
 import { QRCodeSVG } from 'qrcode.react';
+import { CryptoWalletAddressModal } from '../components/CryptoWalletAddressModal';
 import { 
   creditDepositToUser, 
   getLocalBalance, 
@@ -51,6 +52,7 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
   const [balance, setBalance] = useState<number>(() => getLocalBalance(activeUid));
 
   // Active sub-modals & drawers
+  const [showCryptoWallets, setShowCryptoWallets] = useState(false);
   const [activeModal, setActiveModal] = useState<
     'none' | 'qris' | 'jago_sim' | 'bank_guide' | 'wallet_guide' | 'rdn_info' | 'history' | 'help'
   >('none');
@@ -793,6 +795,47 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
           </div>
         </div>
 
+        {/* ======================================================== */}
+        {/* SECTION 4: CRYPTO ASSET WALLET ADDRESSES                 */}
+        {/* ======================================================== */}
+        <div className="mt-3 p-4 bg-white border-y border-gray-100">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <h2 className="text-[14px] font-bold text-gray-900 tracking-tight">
+                Deposit Aset Crypto
+              </h2>
+              <p className="text-[12px] text-gray-400 font-medium mt-0.5">
+                Terima BTC, ETH, USDT, SOL &amp; 15+ koin lainnya ke alamat pribadi Anda
+              </p>
+            </div>
+          </div>
+
+          <div
+            onClick={() => setShowCryptoWallets(true)}
+            className="mt-2 p-3.5 rounded-2xl border border-emerald-200/70 bg-emerald-50/40 hover:bg-emerald-50 active:scale-[0.99] transition-all cursor-pointer flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-[#00AA5B] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Wallet className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[13.5px] font-bold text-gray-900 group-hover:text-[#00AA5B] transition-colors">
+                    Lihat Alamat Wallet Crypto Saya
+                  </span>
+                  <span className="bg-[#00AA5B] text-white text-[9px] font-bold px-1.5 py-0.2 rounded">
+                    Multi-Chain
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  Salin alamat wallet atau scan QR Code jaringan (SegWit, ERC-20, TRC-20, SPL)
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#00AA5B] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+          </div>
+        </div>
+
         {/* Security & Regulatory Notice Footer */}
         <div className="p-6 text-center text-gray-400 space-y-2">
           <div className="flex items-center justify-center gap-1.5 text-xs text-gray-500 font-semibold">
@@ -804,6 +847,10 @@ export function DepositPage({ onBack, onSuccess }: DepositPageProps) {
           </p>
         </div>
       </div>
+
+      {showCryptoWallets && (
+        <CryptoWalletAddressModal onClose={() => setShowCryptoWallets(false)} />
+      )}
 
       {/* ======================================================== */}
       {/* MODAL 1: QRIS PAYMENT (PROJEK 2)                         */}

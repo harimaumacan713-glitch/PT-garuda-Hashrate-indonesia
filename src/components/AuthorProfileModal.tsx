@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Calendar, UserPlus, Check, MessageSquare, Share2 } from 'lucide-react';
 import { UserProfileAvatar } from './UserProfileAvatar';
+import { MetaVerifiedBadge, isMetaVerifiedUser } from './MetaVerifiedBadge';
 import { cn } from '../lib/utils';
 
 export interface AuthorProfileData {
@@ -90,12 +91,9 @@ export function AuthorProfileModal({ authorData, onClose, posts = [] }: AuthorPr
             {/* Name & Handle */}
             <div className="flex items-center gap-1.5 mb-0.5">
               <h3 className="text-base font-bold text-gray-900">{authorData.authorName || authorData.author}</h3>
-              {authorData.isVerified && (
-                <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#1D9BF0] fill-current shrink-0" aria-label="Verified">
-                  <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.67-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.34 2.19c-1.39-.46-2.9-.2-3.91.81s-1.27 2.52-.81 3.91c-1.31.67-2.19 1.91-2.19 3.34s.88 2.67 2.19 3.34c-.46 1.39-.2 2.9.81 3.91s2.52 1.27 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.67-.88 3.34-2.19c1.39.46 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z" fill="#1D9BF0"/>
-                  <polygon points="9.5,14.8 6.7,12 7.7,11 9.5,12.8 14.8,7.5 15.8,8.5" fill="#FFFFFF"/>
-                </svg>
-              )}
+              {(authorData.isVerified && isMetaVerifiedUser(authorData.author, authorData.authorName)) || isMetaVerifiedUser(authorData.author, authorData.authorName) ? (
+                <MetaVerifiedBadge className="w-4 h-4" />
+              ) : null}
             </div>
             <p className="text-xs text-gray-500 font-medium mb-2.5">@{authorData.author}</p>
 

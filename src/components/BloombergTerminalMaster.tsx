@@ -1,4 +1,3 @@
-import { SatelliteTransactionMap } from './SatelliteTransactionMap';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ChevronDown, ArrowUpRight, ArrowDownRight, RefreshCw, 
@@ -1054,7 +1053,7 @@ export function BloombergTerminalMaster({
 
       {viewMode === 'MAP' && (
         <div className="p-2 sm:p-3 bg-[#030B14]">
-          <SatelliteTransactionMap />
+          <RealWorldMacroMap />
         </div>
       )}
 

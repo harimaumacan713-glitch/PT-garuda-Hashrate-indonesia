@@ -6,7 +6,9 @@ import {
   X, 
   AlertCircle, 
   CheckCircle2,
-  Activity
+  Activity,
+  Wallet,
+  QrCode
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
@@ -25,6 +27,7 @@ import {
 import { getLocalBalance, setLocalBalance, addLocalTransaction } from '../lib/depositManager';
 import { BuyOrderPage } from './BuyOrderPage';
 import { StockbitShareModal } from '../components/StockbitShareModal';
+import { CryptoWalletAddressModal } from '../components/CryptoWalletAddressModal';
 
 interface PortfolioDetailPageProps {
   symbol: string;
@@ -60,6 +63,7 @@ export function PortfolioDetailPage({
   const [showBuyModal, setShowBuyModal] = useState<boolean>(false);
   const [showSellModal, setShowSellModal] = useState<boolean>(false);
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
+  const [showCryptoWalletModal, setShowCryptoWalletModal] = useState<boolean>(false);
   const [sellLot, setSellLot] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [sellSuccessMsg, setSellSuccessMsg] = useState<string | null>(null);
@@ -382,6 +386,28 @@ export function PortfolioDetailPage({
           <ChevronRight className="w-4 h-4 text-gray-300 shrink-0 ml-2" />
         </div>
 
+        {/* CRYPTO WALLET ADDRESS SHORTCUT CARD (ONLY FOR CRYPTO ASSETS) */}
+        {assetType === 'crypto' && (
+          <div
+            onClick={() => setShowCryptoWalletModal(true)}
+            className="bg-white rounded-2xl border border-emerald-200/80 p-3.5 shadow-2xs flex items-center justify-between cursor-pointer hover:bg-emerald-50/40 transition-all"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-emerald-50 text-[#00AA5B] flex items-center justify-center shrink-0 border border-emerald-200/60">
+                <Wallet className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-gray-900">Alamat Wallet {displaySymbol}</p>
+                <p className="text-[11px] text-gray-500 truncate">Lihat, salin alamat, atau scan QR deposit {displaySymbol}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 text-[#00AA5B] shrink-0 ml-2">
+              <QrCode className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4" />
+            </div>
+          </div>
+        )}
+
         {/* CARD 2: POSITION STATISTICS TABLE */}
         <div className="bg-white rounded-2xl border border-gray-150/80 p-4 shadow-2xs space-y-3.5 text-xs">
           <div className="flex items-center justify-between">
@@ -662,6 +688,14 @@ export function PortfolioDetailPage({
         currentPrice={livePrice}
         pnlPct={pnlPct}
       />
+
+      {/* 7. CRYPTO WALLET ADDRESS MODAL */}
+      {showCryptoWalletModal && (
+        <CryptoWalletAddressModal
+          initialSymbol={displaySymbol}
+          onClose={() => setShowCryptoWalletModal(false)}
+        />
+      )}
     </div>
   );
 }

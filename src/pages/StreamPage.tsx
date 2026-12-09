@@ -3,7 +3,7 @@ import {
   SquarePen, Bell, Search, SlidersHorizontal, ThumbsUp, ThumbsDown, 
   Share2, DollarSign, MessageSquare, MoreHorizontal,
   X, Send, ArrowUpRight, Check,
-  Globe, Calendar, ChevronRight, RefreshCw, Trash2, Sliders
+  Calendar, ChevronRight, RefreshCw, Trash2, Sliders
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { CreatePostPage } from './CreatePostPage';
@@ -17,7 +17,7 @@ import { NotificationModal } from '../components/NotificationModal';
 import { NewsReaderModal, NewsItem } from '../components/NewsReaderModal';
 import { ResearchReaderModal, ResearchItem } from '../components/ResearchReaderModal';
 import { AuthorProfileModal, AuthorProfileData } from '../components/AuthorProfileModal';
-import { SatelliteTransactionMap } from '../components/SatelliteTransactionMap';
+import { MetaVerifiedBadge, isMetaVerifiedUser } from '../components/MetaVerifiedBadge';
 
 type NestedComment = {
   author: string;
@@ -55,7 +55,7 @@ const DEFAULT_COMMUNITY_POSTS: PostItem[] = [
     id: 'post_yads8808',
     author: 'yads8808',
     authorName: 'yads8808',
-    isVerified: true,
+    isVerified: false,
     avatar: 'https://images.unsplash.com/photo-1548802673-380ab8ebc7b7?auto=format&fit=crop&q=80&w=200',
     time: '4 Nov 26, 13:26',
     text: '$KREN laporan keuangan blm di keluarkan gimana ini, suspend nanti',
@@ -69,7 +69,7 @@ const DEFAULT_COMMUNITY_POSTS: PostItem[] = [
     id: 'post_dewabz3',
     author: 'Dewabz3',
     authorName: 'Dewabz3',
-    isVerified: true,
+    isVerified: false,
     avatar: 'https://images.unsplash.com/photo-1574158622682-e40e69881006?auto=format&fit=crop&q=80&w=200',
     time: '4 Nov 26, 12:08',
     text: '$KREN jemput di 18 woy kebanyakan ini beli nya 😭😭',
@@ -79,7 +79,7 @@ const DEFAULT_COMMUNITY_POSTS: PostItem[] = [
     comments: 17,
     nestedComment: {
       author: 'enggokarasatriadi',
-      isVerified: true,
+      isVerified: false,
       time: '4 Nov 26, 13:17',
       text: '@DikMumut bknnya rdn bandar yg dibekukan',
       avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=200'
@@ -98,7 +98,7 @@ const DEFAULT_COMMUNITY_POSTS: PostItem[] = [
     id: 'post_algifahrix',
     author: 'AlgiFahrix',
     authorName: 'AlgiFahrix',
-    isVerified: true,
+    isVerified: false,
     avatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&q=80&w=200',
     time: '4 Nov 26, 11:59',
     text: '$KREN santai aja, masih ilmu padi ini',
@@ -108,7 +108,7 @@ const DEFAULT_COMMUNITY_POSTS: PostItem[] = [
     comments: 2,
     nestedComment: {
       author: 'Axyzama',
-      isVerified: true,
+      isVerified: false,
       time: '4 Nov 26, 12:05',
       text: 'Tetap tenang dan amati bid offer dengan cermat',
       avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&q=80&w=200'
@@ -149,7 +149,7 @@ Menghadapi begini Paling aman, saat koreksi diperhatikan untuk beli, saat pasar 
     id: 'post_senji93',
     author: 'senji93',
     authorName: 'senji93',
-    isVerified: true,
+    isVerified: false,
     avatar: 'https://images.unsplash.com/photo-1568602471122-7832951cc4c5?auto=format&fit=crop&q=80&w=200',
     time: '3 Nov 26, 18:30',
     text: '$IHSG $CUAN $DEWA siap-siap jemputan cuan pagi ini 🚀📈',
@@ -250,7 +250,7 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const [selectedAuthor, setSelectedAuthor] = useState<AuthorProfileData | null>(null);
 
   const [showNotificationModal, setShowNotificationModal] = useState(false);
-  const [activeTab, setActiveTab] = useState<'STREAM' | 'BERITA' | 'RISET' | 'SATELIT'>('STREAM');
+  const [activeTab, setActiveTab] = useState<'STREAM' | 'BERITA' | 'RISET'>('STREAM');
   const [activeFilter, setActiveFilter] = useState('Followed'); // Default to 'Followed' matching screenshot
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreatePost, setShowCreatePost] = useState(false);
@@ -689,20 +689,6 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
             <div className="absolute bottom-0 left-1/2 h-[3px] w-12 -translate-x-1/2 bg-[#00B26A] rounded-t-full" />
           )}
         </button>
-
-        <button
-          onClick={() => setActiveTab('SATELIT')}
-          className={cn(
-            "flex-1 py-3 text-xs font-extrabold tracking-wider relative flex items-center justify-center gap-1 transition-colors cursor-pointer",
-            activeTab === 'SATELIT' ? "text-[#00B26A]" : "text-gray-400 hover:text-gray-600"
-          )}
-        >
-          <Globe className="w-3.5 h-3.5" />
-          <span>SATELIT</span>
-          {activeTab === 'SATELIT' && (
-            <div className="absolute bottom-0 left-1/2 h-[3px] w-12 -translate-x-1/2 bg-[#00B26A] rounded-t-full" />
-          )}
-        </button>
       </div>
 
       {/* ========================================================================= */}
@@ -802,7 +788,7 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                             avatarId: post.avatarId,
                             photoUrl: post.photoUrl || post.avatar,
                             bio: "Investor & Trader Komunitas Stockbit",
-                            isVerified: post.isVerified
+                            isVerified: isMetaVerifiedUser(post.author, post.authorName, post.authorUid)
                           });
                         }}
                       >
@@ -816,10 +802,8 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                             <span className="text-xs sm:text-sm font-bold text-gray-900 group-hover:text-[#00B26A] transition-colors">
                               {post.authorName || post.author}
                             </span>
-                            {post.isVerified && (
-                              <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-gray-200 text-gray-600 text-[9px] font-bold">
-                                ✔
-                              </span>
+                            {isMetaVerifiedUser(post.author, post.authorName, post.authorUid) && (
+                              <MetaVerifiedBadge className="w-3.5 h-3.5" />
                             )}
                           </div>
                           <div className="text-[11px] text-gray-400 font-normal">
@@ -928,10 +912,8 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                             size="xs" 
                           />
                           <span className="font-bold text-gray-900 text-xs">{post.nestedComment.author}</span>
-                          {post.nestedComment.isVerified && (
-                            <span className="inline-flex items-center justify-center w-3 h-3 rounded-full bg-gray-200 text-gray-600 text-[8px] font-bold">
-                              ✔
-                            </span>
+                          {isMetaVerifiedUser(post.nestedComment.author) && (
+                            <MetaVerifiedBadge className="w-3.5 h-3.5" />
                           )}
                           <span className="text-[10px] text-gray-400 ml-auto">{post.nestedComment.time}</span>
                         </div>
@@ -1090,15 +1072,6 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* 4. SATELIT TRANSAKSI TAB CONTENT                                          */}
-      {/* ========================================================================= */}
-      {activeTab === 'SATELIT' && (
-        <div className="w-full flex-1 p-0 m-0 overflow-hidden bg-black flex flex-col min-h-0">
-          <SatelliteTransactionMap />
         </div>
       )}
 
