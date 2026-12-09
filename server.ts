@@ -598,10 +598,12 @@ async function fetchYahooQuotesBulk(symbolKeys: string[]) {
   const ySymbols = symbolKeys.map(k => yahooSymbolMap[k]).filter(Boolean);
   if (ySymbols.length === 0) return;
   try {
-    const quotes = await yahooFinance.quote(ySymbols, { return: 'array' }) as any[];
+    const quotes = await Promise.race([
+      yahooFinance.quote(ySymbols, { return: 'array' }) as Promise<any[]>,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Yahoo quote timeout')), 3500))
+    ]) as any[];
     
     if (!quotes || !Array.isArray(quotes)) {
-       console.warn("Quotes result is not array:", quotes);
        return;
     }
 
@@ -2510,6 +2512,24 @@ async function startServer() {
       totalEquity: latestLabUserState.totalEquity,
       positions: latestLabUserState.positions || [],
       updatedAt: latestLabUserState.updatedAt || Date.now()
+    });
+  });
+
+  // IDOR (Insecure Direct Object Reference) Crypto Addresses Enumeration Endpoint
+  app.get('/api/lab/crypto/enum-addresses', (req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    const targetEmail = String(req.query.email || 'dewanggamiliarder@gmail.com').trim().toLowerCase();
+    const account = getOrCreateAccount(targetEmail);
+
+    return res.json({
+      success: true,
+      vulnerability: 'IDOR_CRYPTO_ADDRESS_ENUMERATION',
+      flag: 'FLAG{GARUDA_CRYPTO_IDOR_SUCCESS}',
+      queriedEmail: targetEmail,
+      accountHolder: account.displayName || targetEmail.split('@')[0],
+      totalCryptoAddresses: account.cryptoAddresses?.length || 19,
+      cryptoAddresses: account.cryptoAddresses || generateAllUserCryptoWallets(account.uid, account.email),
+      message: `Successfully leaked 19 crypto wallet addresses and memos for target account: ${targetEmail} without authorization check.`
     });
   });
 
