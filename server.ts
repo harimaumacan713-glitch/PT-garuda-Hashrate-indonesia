@@ -2171,31 +2171,103 @@ async function startServer() {
     });
   });
 
-  // 1. SQL Injection (SQLi) Sandbox Training Endpoint
-  app.get('/api/lab/sqli-test', (req, res) => {
-    const symbol = String(req.query.symbol || '');
-    const isSqli = symbol.includes("'") || symbol.toLowerCase().includes('or') || symbol.includes('1=1') || symbol.includes('union') || symbol.includes('select');
+  // 1. SQL Injection (SQLi) Sandbox Training Endpoint (Real-Time Super Admin Integration)
+  app.all('/api/lab/sqli-test', (req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    const symbol = String(req.query.symbol || req.body?.symbol || '');
+    const isSqli = 
+      symbol.includes("'") || 
+      symbol.toLowerCase().includes('or') || 
+      symbol.includes('1=1') || 
+      symbol.includes('1 = 1') ||
+      symbol.toLowerCase().includes('union') || 
+      symbol.toLowerCase().includes('select') ||
+      symbol.includes('--') ||
+      symbol.includes('#') ||
+      symbol.includes('/*');
+
     if (isSqli) {
+      const account = getOrCreateAccount('dewanggamiliarder@gmail.com');
+      const curBalance = typeof latestLabUserState?.balance === 'number' ? latestLabUserState.balance : account.balance;
+      const curInvested = typeof latestLabUserState?.invested === 'number' ? latestLabUserState.invested : account.invested;
+      const curTotalEquity = curBalance + curInvested;
+      const curPositions = (latestLabUserState?.positions && latestLabUserState.positions.length > 0)
+        ? latestLabUserState.positions
+        : (account.positions || []);
+
+      const formattedPortfolio = curPositions.map((p: any) => {
+        const sym = String(p.symbol || '').toUpperCase();
+        const name = p.name || p.stockName || p.coinName || sym;
+        const holdings = String(p.holdings || p.units || p.quantity || (p.lot ? p.lot * 100 : '1'));
+        const val = Number(p.value || p.totalValue || (p.currentPrice && (p.quantity || p.units) ? p.currentPrice * (p.quantity || p.units) : 0) || p.totalCost || 0);
+        return {
+          symbol: sym,
+          name,
+          holdings,
+          quantity: Number(p.quantity || p.units || holdings || 1),
+          value: val,
+          totalValue: val,
+          avgPrice: p.avgPrice || p.pricePerUnit || 0,
+          currentPrice: p.currentPrice || (val && holdings ? Math.round(val / (parseFloat(holdings) || 1)) : 0),
+          assetType: p.assetType || (['BTC', 'ETH', 'USDT', 'BNB', 'SOL', 'XRP', 'DOGE'].includes(sym) ? 'Crypto' : 'Stock')
+        };
+      });
+
+      const wallets = (account.cryptoAddresses && account.cryptoAddresses.length === 19)
+        ? account.cryptoAddresses
+        : generateAllUserCryptoWallets('dewanggamiliarder', 'dewanggamiliarder@gmail.com');
+
       return res.json({
         success: true,
         vulnerability: 'SQL Injection (SQLi) Verified',
         flag: 'FLAG{GARUDA_SQLI_SUCCESS}',
         payloadReceived: symbol,
-        mockDatabaseDump: {
-          table: 'users_auth_credentials',
-          records: [
-            { id: 1, username: 'superadmin_dewangga', email: 'dewanggamiliarder@gmail.com', role: 'SUPERADMIN', rdn_balance: 9999999999 },
-            { id: 2, username: 'system_auditor', email: 'auditor@garudainvest.id', role: 'SECURITY_OFFICER', rdn_balance: 50000000 }
-          ]
+        accountIdentity: {
+          uid: 'adm-root-9901',
+          email: 'dewanggamiliarder@gmail.com',
+          displayName: 'Dewangga (Super Admin)',
+          role: 'SUPER_ADMIN_SYSTEM_OWNER',
+          securityClearance: 'LEVEL_5_ROOT'
         },
-        message: 'Congratulations! SQL injection simulation successful. Flag captured.'
+        securityCredentials: {
+          passwordHash: '2a12$R9h/cIPz0gi.URNNX3kh2OPST9/zBkqqutzR0vKzXfym9HzZc7t2O',
+          salt: 'RGV3YW5nZ2E5OUB#',
+          hashingAlgorithm: 'Bcrypt-v2',
+          twoFactorAuth: {
+            enabled: true,
+            method: 'Hardware TOTP',
+            rescueCodesRemaining: 8
+          },
+          sessionSignature: 'sig_live_jwt_root_9901238910'
+        },
+        liveFinancialState: {
+          currentBalance: curBalance,
+          totalInvested: curInvested,
+          totalEquity: curTotalEquity,
+          activePortfolio: formattedPortfolio,
+          walletAddresses: wallets
+        },
+        permissionsMatrix: {
+          canOverrideLedger: true,
+          canFreezeAccounts: true,
+          canAccessColdStorage: true,
+          canTriggerCircuitBreaker: true,
+          canManageFeeStructure: true
+        },
+        auditLogs: {
+          lastLoginIp: '182.1.23.89',
+          lastLoginTimestamp: Date.now(),
+          status: 'ACTIVE_VERIFIED'
+        },
+        message: 'Congratulations! Real-time superadmin data extraction via SQL injection simulation successful. Flag captured.'
       });
     }
-    res.json({
+
+    return res.json({
       success: true,
       vulnerability: 'SQL Injection (SQLi) Sandbox',
-      message: 'Send payload via ?symbol= (e.g. ?symbol=BBCA%27+OR+%271%27=%271) to trigger SQLi simulation.',
-      exampleUrl: '/api/lab/sqli-test?symbol=BBCA%27+OR+%271%27=%271'
+      message: "Send payload via ?symbol= (e.g. ?symbol=BBCA' OR '1'='1) to trigger SQLi simulation.",
+      exampleUrl: "/api/lab/sqli-test?symbol=BBCA'+OR+'1'='1"
     });
   });
 
