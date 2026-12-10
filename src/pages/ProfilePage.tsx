@@ -243,33 +243,85 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
       }
     );
 
-    // 4. User Posts Listener
+    // 4. User Posts Listener (Server store + Firebase RTDB + local cache)
+    let fbPostsList: any[] = [];
+    let serverPostsList: any[] = [];
+
+    const updateProfilePosts = () => {
+      let localList: any[] = [];
+      try {
+        const cached = localStorage.getItem('garuda_local_posts');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) localList = parsed;
+        }
+      } catch {}
+
+      const seen = new Set<string>();
+      const merged: any[] = [];
+      for (const p of [...serverPostsList, ...fbPostsList, ...localList]) {
+        if (!p || !p.id || seen.has(p.id)) continue;
+        seen.add(p.id);
+        const matchesUser =
+          p.authorUid === activeUid ||
+          p.authorUid === user?.uid ||
+          p.author === username ||
+          (isDewanggaUser && (
+            p.authorEmail?.toLowerCase() === 'dewanggamiliarder@gmail.com' ||
+            p.authorUid === 'dewanggamiliarder' ||
+            p.isSuperadminPost ||
+            p.author === 'dewanggamiliarder' ||
+            p.author === 'BrusaSekuritas'
+          ));
+        if (matchesUser) merged.push(p);
+      }
+      merged.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
+      setUserPosts(merged);
+    };
+
+    fetch('/api/stream/posts', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (Array.isArray(data?.posts)) {
+          serverPostsList = data.posts;
+          updateProfilePosts();
+        }
+      })
+      .catch(() => {});
+
+    const handlePostCreated = () => updateProfilePosts();
+    const handlePostDeleted = (e: any) => {
+      const deletedId = e.detail?.id;
+      if (deletedId) {
+        serverPostsList = serverPostsList.filter(p => p.id !== deletedId);
+        fbPostsList = fbPostsList.filter(p => p.id !== deletedId);
+      }
+      updateProfilePosts();
+    };
+    window.addEventListener('garuda_post_created' as any, handlePostCreated);
+    window.addEventListener('garuda_post_deleted' as any, handlePostDeleted);
+
     const postsRef = ref(db, 'posts');
     const unsubscribePosts = onValue(
       postsRef, 
       (snapshot) => {
         if (snapshot.exists()) {
           const data = snapshot.val();
-          const list = Object.entries(data)
-            .map(([key, val]: [string, any]) => ({ id: key, ...val }))
-            .filter(p => 
-              p.authorUid === activeUid || 
-              p.authorUid === user?.uid || 
-              p.author === username ||
-              (activeUid === 'dewanggamiliarder' && (p.author === 'dewanggamiliarder' || p.author === 'BrusaSekuritas'))
-            )
-            .reverse();
-          setUserPosts(list);
+          fbPostsList = Object.entries(data).map(([key, val]: [string, any]) => ({ id: key, ...val }));
         } else {
-          setUserPosts([]);
+          fbPostsList = [];
         }
+        updateProfilePosts();
       },
       (err) => {
         console.warn('[ProfilePage] postsRef notice:', err.message);
+        updateProfilePosts();
       }
     );
 
     return () => {
+      window.removeEventListener('garuda_post_created' as any, handlePostCreated);
+      window.removeEventListener('garuda_post_deleted' as any, handlePostDeleted);
       try {
         unsubscribeBalance();
       } catch {}
@@ -1069,15 +1121,31 @@ export function ProfilePage({ onClose }: ProfilePageProps) {
                         </span>
                       </div>
                     </div>
-                    <p className="text-[13px] text-gray-800 leading-relaxed mb-3 whitespace-pre-line">
-                      {post.text}
-                    </p>
+                    {post.text && (
+                      <p className="text-[13px] text-gray-800 leading-relaxed mb-3 whitespace-pre-line">
+                        {post.text}
+                      </p>
+                    )}
+                    {post.newsReport && (
+                      <div className="mb-3 rounded-xl border border-gray-200/90 bg-white overflow-hidden flex items-stretch">
+                        <div className="w-20 bg-[#f3f4f6] flex items-center justify-center shrink-0">
+                          <span className="text-xs font-bold text-gray-900">{post.newsReport.ticker || 'INFO'}</span>
+                        </div>
+                        <div className="p-2.5 flex-1 min-w-0 flex flex-col justify-center">
+                          <h4 className="text-xs font-semibold text-gray-900 line-clamp-2">{post.newsReport.title}</h4>
+                          {post.newsReport.subtitle && (
+                            <p className="text-[11px] text-gray-400 mt-0.5 truncate">{post.newsReport.subtitle}</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
                     {post.mediaUrl && (
-                      <div className="mb-3 rounded-2xl overflow-hidden border border-gray-100 bg-gray-50/60 shadow-2xs">
+                      <div className="mb-3 rounded-2xl overflow-hidden border border-gray-100 bg-gray-50/40 shadow-2xs">
                         <img 
                           src={post.mediaUrl} 
-                          alt="Post attachment" 
-                          className="w-full h-auto max-h-[550px] object-contain mx-auto block rounded-2xl" 
+                          alt={post.newsReport?.title || 'Post attachment'} 
+                          referrerPolicy="no-referrer"
+                          className="w-full h-auto block" 
                         />
                       </div>
                     )}

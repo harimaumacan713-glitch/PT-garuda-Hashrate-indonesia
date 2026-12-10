@@ -112,23 +112,36 @@ export function NewsReaderModal({
           {/* Scrollable Content */}
           <div className="flex-1 overflow-y-auto no-scrollbar p-5 space-y-4">
             {/* News Hero Image */}
-            <div className="w-full h-48 sm:h-56 rounded-2xl overflow-hidden bg-gray-100 relative shadow-xs">
-              <img
-                src={news.image}
-                alt={news.title}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-              <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white">
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-black/50 backdrop-blur-md">
+            {news.image ? (
+              <div className="w-full rounded-2xl overflow-hidden bg-gray-100 relative shadow-xs">
+                <img
+                  src={news.image}
+                  alt={news.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-auto block"
+                />
+                <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/65 via-black/20 to-transparent pointer-events-none" />
+                <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-black/50 backdrop-blur-md">
+                    {news.source}
+                  </span>
+                  <span className="text-[11px] font-medium opacity-90 flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" />
+                    {news.time}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between text-xs text-gray-500">
+                <span className="font-semibold px-2.5 py-1 rounded-md bg-gray-100 text-gray-700">
                   {news.source}
                 </span>
-                <span className="text-[11px] font-medium opacity-90 flex items-center gap-1">
+                <span className="text-[11px] font-medium flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
                   {news.time}
                 </span>
               </div>
-            </div>
+            )}
 
             {/* Title */}
             <h1 className="text-base sm:text-lg font-bold text-gray-900 leading-snug">

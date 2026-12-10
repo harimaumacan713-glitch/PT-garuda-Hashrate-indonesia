@@ -1710,7 +1710,8 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json());
+  app.use(express.json({ limit: '25mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
   // Dynamic in-memory user account store for real-time Termux and Lab testing
   interface LabAccountPosition {
@@ -4482,6 +4483,291 @@ async function startServer() {
     } catch (err: any) {
       const fallback = generateDynamicResearch(Date.now());
       res.json({ success: true, research: fallback, updatedAt: Date.now() });
+    }
+  });
+
+  // ============================================================================
+  // GLOBAL PERSISTENT STREAM POSTS, NEWS & MEDIA STORAGE (ALL USERS SYNC)
+  // ============================================================================
+  const streamDataDir = path.join(process.cwd(), '.garuda_stream_data');
+  const streamMediaDir = path.join(streamDataDir, 'media');
+  const streamStoreFile = path.join(streamDataDir, 'store.json');
+
+  try {
+    fs.mkdirSync(streamMediaDir, { recursive: true });
+  } catch {}
+
+  interface PersistentStreamStore {
+    posts: any[];
+    news: any[];
+    deletedIds: string[];
+  }
+
+  const isSuperadminAccount = (email?: string | null, uid?: string | null) => {
+    const cleanEmail = String(email || '').toLowerCase().trim();
+    const cleanUid = String(uid || '').trim();
+    return cleanEmail === 'dewanggamiliarder@gmail.com' || cleanUid === 'dewanggamiliarder';
+  };
+
+  const isSuperadminPostItem = (post: any) => {
+    if (!post) return false;
+    return Boolean(
+      post.isSuperadminPost ||
+      isSuperadminAccount(post.authorEmail, post.authorUid) ||
+      post.postType === 'PHOTO' ||
+      post.postType === 'NEWS'
+    );
+  };
+
+  const loadStreamStore = (): PersistentStreamStore => {
+    try {
+      if (fs.existsSync(streamStoreFile)) {
+        const raw = fs.readFileSync(streamStoreFile, 'utf-8');
+        const parsed = JSON.parse(raw);
+        return {
+          posts: Array.isArray(parsed?.posts) ? parsed.posts : [],
+          news: Array.isArray(parsed?.news) ? parsed.news : [],
+          deletedIds: Array.isArray(parsed?.deletedIds) ? parsed.deletedIds : []
+        };
+      }
+    } catch (err: any) {
+      console.warn('[StreamStore] Read warning:', err?.message);
+    }
+    return { posts: [], news: [], deletedIds: [] };
+  };
+
+  const saveStreamStore = (store: PersistentStreamStore) => {
+    try {
+      fs.mkdirSync(streamDataDir, { recursive: true });
+      const tmpFile = `${streamStoreFile}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(store), 'utf-8');
+      fs.renameSync(tmpFile, streamStoreFile);
+    } catch (err: any) {
+      console.warn('[StreamStore] Write warning:', err?.message);
+    }
+  };
+
+  const persistStreamMediaDataUrl = (dataUrl: any, baseId: string): string => {
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      return typeof dataUrl === 'string' ? dataUrl : '';
+    }
+    const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
+    if (!match) return dataUrl;
+
+    const mime = match[1].toLowerCase();
+    const b64 = match[2];
+    const extMap: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/jpg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+      'image/svg+xml': 'svg',
+      'image/avif': 'avif'
+    };
+    const ext = extMap[mime] || 'jpg';
+    const safeBase = String(baseId || `img_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const filename = `${safeBase}.${ext}`;
+    const fullPath = path.join(streamMediaDir, filename);
+
+    try {
+      fs.mkdirSync(streamMediaDir, { recursive: true });
+      fs.writeFileSync(fullPath, Buffer.from(b64, 'base64'));
+      return `/api/stream/media/${filename}`;
+    } catch (err: any) {
+      console.warn('[StreamMedia] Save warning:', err?.message);
+      return dataUrl;
+    }
+  };
+
+  // Serve persisted uploaded stream media files with exact original bytes & content-type
+  app.get('/api/stream/media/:filename', (req, res) => {
+    const safeName = path.basename(req.params.filename || '');
+    if (!safeName) {
+      return res.status(400).end();
+    }
+    const filePath = path.join(streamMediaDir, safeName);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, error: 'Media tidak ditemukan' });
+    }
+    const ext = path.extname(safeName).toLowerCase();
+    const contentTypes: Record<string, string> = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+      '.svg': 'image/svg+xml',
+      '.avif': 'image/avif'
+    };
+    res.setHeader('Content-Type', contentTypes[ext] || 'application/octet-stream');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.sendFile(filePath);
+  });
+
+  // Get all persisted stream posts (visible to all users until deleted by Superadmin)
+  app.get('/api/stream/posts', (req, res) => {
+    const store = loadStreamStore();
+    res.json({
+      success: true,
+      posts: store.posts,
+      deletedIds: store.deletedIds,
+      updatedAt: Date.now()
+    });
+  });
+
+  // Create/persist a new stream post (keeps posts & uploaded photos globally across all users)
+  app.post('/api/stream/posts', (req, res) => {
+    try {
+      const incoming = req.body?.post || req.body;
+      if (!incoming || typeof incoming !== 'object' || !incoming.id) {
+        return res.status(400).json({ success: false, error: 'Data postingan tidak valid' });
+      }
+
+      const isAdmin = isSuperadminAccount(incoming.authorEmail, incoming.authorUid);
+      if ((incoming.postType === 'PHOTO' || incoming.postType === 'NEWS') && !isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: 'Hanya akun Superadmin (dewanggamiliarder@gmail.com) yang dapat memposting foto atau berita.'
+        });
+      }
+
+      const savedMediaUrl = incoming.mediaUrl
+        ? persistStreamMediaDataUrl(incoming.mediaUrl, String(incoming.id))
+        : null;
+
+      const savedPost = {
+        ...incoming,
+        mediaUrl: savedMediaUrl,
+        isSuperadminPost: isAdmin || Boolean(incoming.isSuperadminPost),
+        createdAt: typeof incoming.createdAt === 'number' ? incoming.createdAt : Date.now()
+      };
+
+      const store = loadStreamStore();
+      store.deletedIds = store.deletedIds.filter(id => id !== savedPost.id);
+      store.posts = [savedPost, ...store.posts.filter(p => p.id !== savedPost.id)]
+        .sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
+      saveStreamStore(store);
+
+      res.json({ success: true, post: savedPost });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Gagal menyimpan postingan' });
+    }
+  });
+
+  // Update likes/dislikes/comments on a persisted stream post
+  app.patch('/api/stream/posts/:id', (req, res) => {
+    try {
+      const postId = String(req.params.id || '');
+      const updates = req.body || {};
+      const store = loadStreamStore();
+      let found = false;
+
+      store.posts = store.posts.map((p: any) => {
+        if (p.id !== postId) return p;
+        found = true;
+        return {
+          ...p,
+          ...(typeof updates.likes === 'number' ? { likes: updates.likes } : {}),
+          ...(typeof updates.dislikes === 'number' ? { dislikes: updates.dislikes } : {}),
+          ...(typeof updates.comments === 'number' ? { comments: updates.comments } : {}),
+          ...(Array.isArray(updates.commentsList) ? { commentsList: updates.commentsList } : {})
+        };
+      });
+
+      if (found) {
+        saveStreamStore(store);
+      }
+      res.json({ success: true, updated: found });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Gagal memperbarui postingan' });
+    }
+  });
+
+  // Delete a stream post (Superadmin posts can ONLY be deleted by Superadmin)
+  app.delete('/api/stream/posts/:id', (req, res) => {
+    try {
+      const postId = String(req.params.id || '');
+      const requesterEmail = String(req.headers['x-user-email'] || req.query.email || req.body?.email || '');
+      const requesterUid = String(req.headers['x-user-uid'] || req.query.uid || req.body?.uid || '');
+
+      const store = loadStreamStore();
+      const target = store.posts.find((p: any) => p.id === postId);
+
+      if ((target && isSuperadminPostItem(target)) || postId === 'post_stockbit_kren_report') {
+        if (!isSuperadminAccount(requesterEmail, requesterUid)) {
+          return res.status(403).json({
+            success: false,
+            error: 'Postingan ini hanya dapat dihapus oleh Superadmin.'
+          });
+        }
+      }
+
+      if (target?.mediaUrl && typeof target.mediaUrl === 'string' && target.mediaUrl.startsWith('/api/stream/media/')) {
+        const fname = path.basename(target.mediaUrl);
+        const fpath = path.join(streamMediaDir, fname);
+        try {
+          if (fs.existsSync(fpath)) fs.unlinkSync(fpath);
+        } catch {}
+      }
+
+      store.posts = store.posts.filter((p: any) => p.id !== postId);
+      store.news = store.news.filter((n: any) => n.id !== `news_${postId}` && n.id !== postId);
+      if (!store.deletedIds.includes(postId)) {
+        store.deletedIds.push(postId);
+      }
+      saveStreamStore(store);
+
+      res.json({ success: true, id: postId });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Gagal menghapus postingan' });
+    }
+  });
+
+  // Get persisted Superadmin news
+  app.get('/api/stream/news', (req, res) => {
+    const store = loadStreamStore();
+    res.json({
+      success: true,
+      news: store.news,
+      deletedIds: store.deletedIds,
+      updatedAt: Date.now()
+    });
+  });
+
+  // Create/persist Superadmin news item
+  app.post('/api/stream/news', (req, res) => {
+    try {
+      const incoming = req.body?.news || req.body;
+      if (!incoming || typeof incoming !== 'object' || !incoming.id) {
+        return res.status(400).json({ success: false, error: 'Data berita tidak valid' });
+      }
+      const requesterEmail = String(req.headers['x-user-email'] || incoming.authorEmail || '');
+      const requesterUid = String(req.headers['x-user-uid'] || incoming.authorUid || '');
+      if (!isSuperadminAccount(requesterEmail, requesterUid)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Hanya akun Superadmin yang dapat menerbitkan berita resmi.'
+        });
+      }
+
+      const savedImage = incoming.image
+        ? persistStreamMediaDataUrl(incoming.image, String(incoming.id))
+        : '';
+
+      const savedNews = {
+        ...incoming,
+        image: savedImage,
+        createdAt: typeof incoming.createdAt === 'number' ? incoming.createdAt : Date.now()
+      };
+
+      const store = loadStreamStore();
+      store.news = [savedNews, ...store.news.filter((n: any) => n.id !== savedNews.id)];
+      saveStreamStore(store);
+
+      res.json({ success: true, news: savedNews });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Gagal menyimpan berita' });
     }
   });
 

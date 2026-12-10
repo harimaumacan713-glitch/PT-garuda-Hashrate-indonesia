@@ -150,12 +150,24 @@ export function AuthorProfileModal({ authorData, onClose, posts = [] }: AuthorPr
                     <span className="text-xs font-bold text-gray-900">{authorData.authorName}</span>
                     <span className="text-[10px] text-gray-400">{p.time || 'Baru saja'}</span>
                   </div>
-                  <p className="text-xs text-gray-800 leading-relaxed mb-2 whitespace-pre-line">
-                    {p.text}
-                  </p>
+                  {p.text && (
+                    <p className="text-xs text-gray-800 leading-relaxed mb-2 whitespace-pre-line">
+                      {p.text}
+                    </p>
+                  )}
+                  {p.newsReport && (
+                    <div className="mb-2 rounded-xl border border-gray-200/90 bg-white overflow-hidden flex items-stretch">
+                      <div className="w-16 bg-[#f3f4f6] flex items-center justify-center shrink-0">
+                        <span className="text-[11px] font-bold text-gray-900">{p.newsReport.ticker || 'INFO'}</span>
+                      </div>
+                      <div className="p-2 flex-1 min-w-0">
+                        <h4 className="text-xs font-semibold text-gray-900 line-clamp-2">{p.newsReport.title}</h4>
+                      </div>
+                    </div>
+                  )}
                   {p.mediaUrl && (
-                    <div className="rounded-xl overflow-hidden border border-gray-100 mb-2">
-                      <img src={p.mediaUrl} alt="Post media" className="w-full h-auto max-h-56 object-cover" />
+                    <div className="rounded-xl overflow-hidden border border-gray-100 mb-2 bg-gray-50/40">
+                      <img src={p.mediaUrl} alt="Post media" referrerPolicy="no-referrer" className="w-full h-auto block" />
                     </div>
                   )}
                 </div>

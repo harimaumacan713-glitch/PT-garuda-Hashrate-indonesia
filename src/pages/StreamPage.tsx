@@ -3,10 +3,11 @@ import {
   SquarePen, Bell, Search, SlidersHorizontal, ThumbsUp, ThumbsDown, 
   Share2, DollarSign, MessageSquare, MoreHorizontal,
   X, Send, ArrowUpRight, Check,
-  Calendar, ChevronRight, RefreshCw, Trash2, Sliders
+  Calendar, ChevronRight, ChevronUp, ChevronDown, RefreshCw, Trash2, Sliders,
+  Camera, Newspaper, Sparkles
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { CreatePostPage } from './CreatePostPage';
+import { CreatePostPage, PostComposerMode } from './CreatePostPage';
 import { db } from '../lib/firebase';
 import { ref, onValue, update, remove } from 'firebase/database';
 import { useAuth } from '../contexts/AuthContext';
@@ -27,20 +28,41 @@ type NestedComment = {
   avatar?: string;
 };
 
+type NewsReportAttachment = {
+  ticker?: string;
+  title: string;
+  subtitle?: string;
+  source?: string;
+};
+
+type AiSummaryBlock = {
+  heading: string;
+  summary: string;
+  points?: string[];
+  keyTakeaway?: string | null;
+  footnote?: string;
+};
+
 type PostItem = {
   id: string;
+  postType?: 'TEXT' | 'PHOTO' | 'NEWS';
+  isSuperadminPost?: boolean;
   author: string;
   authorName?: string;
   authorUid?: string;
+  authorEmail?: string | null;
   username?: string;
   avatar?: string;
   avatarId?: string;
   photoUrl?: string;
   isVerified?: boolean;
   time: string;
+  createdAt?: number;
   text: string;
   tags?: string[];
   mediaUrl?: string;
+  newsReport?: NewsReportAttachment | null;
+  aiSummary?: AiSummaryBlock | null;
   likes: number;
   dislikes: number;
   comments: number;
@@ -51,6 +73,38 @@ type PostItem = {
 
 // Initial default posts matching the exact user Stockbit screenshot
 const DEFAULT_COMMUNITY_POSTS: PostItem[] = [
+  {
+    id: 'post_stockbit_kren_report',
+    postType: 'NEWS',
+    author: 'StockbitReports',
+    authorName: 'StockbitReports',
+    isVerified: false,
+    time: '10 Dec 26, 14:20',
+    text: '',
+    tags: ['$KREN'],
+    newsReport: {
+      ticker: 'KREN',
+      title: 'Laporan Bulanan Registrasi Pemegang Efek [KREN]',
+      subtitle: 'Kepemilikan Saham',
+      source: 'StockbitReports'
+    },
+    aiSummary: {
+      heading: 'Perubahan Struktur Pemegang Saham',
+      summary: 'KREN (Quantum Clovera Investama) mencatat kepemilikan pengendali PT Kresna Prima Invest tetap 9,44% dengan free float 62,22% per akhir November 2026.',
+      points: [
+        'Pengendali PT Kresna Prima Invest memegang 9,44% saham (1,72 miliar lembar)',
+        'PT Asuransi Jiwa Kresna memegang 13,77% saham (2,51 miliar lembar)',
+        'Free float mencapai 62,22% saham (11,33 miliar lembar)',
+        'Saham tresuri sebanyak 7,72 juta lembar saham atau 0,04%'
+      ],
+      keyTakeaway: 'Porsi kepemilikan pemegang saham utama relatif stabil dengan free float 62,22%',
+      footnote: 'AI-generated content. Verify with the source document.'
+    },
+    likes: 5,
+    dislikes: 0,
+    comments: 2,
+    category: 'Laporan'
+  },
   {
     id: 'post_yads8808',
     author: 'yads8808',
@@ -240,7 +294,14 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const { unreadCount } = useNotification();
   const activeUid = user ? user.uid : 'demo_user';
   const defaultUsername = user?.email ? user.email.split('@')[0] : 'investor_user';
-  const isDewangga = Boolean(user?.email?.toLowerCase().includes('dewanggamiliarder') || user?.email?.toLowerCase().includes('dewangga'));
+  const isSuperadmin =
+    user?.email?.toLowerCase().trim() === 'dewanggamiliarder@gmail.com' ||
+    activeUid === 'dewanggamiliarder';
+  const isDewangga = Boolean(
+    isSuperadmin ||
+    user?.email?.toLowerCase().includes('dewanggamiliarder') ||
+    user?.email?.toLowerCase().includes('dewangga')
+  );
   const cachedProf = getLocalProfile(activeUid);
 
   const [currentUsername, setCurrentUsername] = useState(() => cachedProf?.username || (isDewangga ? 'BrusaSekuritas' : defaultUsername));
@@ -254,6 +315,8 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const [activeFilter, setActiveFilter] = useState('Followed'); // Default to 'Followed' matching screenshot
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreatePost, setShowCreatePost] = useState(false);
+  const [createPostMode, setCreatePostMode] = useState<PostComposerMode>('TEXT');
+  const [collapsedSummaries, setCollapsedSummaries] = useState<Record<string, boolean>>({});
 
   const [streamPosts, setStreamPosts] = useState<PostItem[]>(() => {
     try {
@@ -277,7 +340,18 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const [selectedImagePreview, setSelectedImagePreview] = useState<string | null>(null);
   const [postToDelete, setPostToDelete] = useState<PostItem | null>(null);
 
-  const [liveNews, setLiveNews] = useState<NewsItem[]>(DEFAULT_LIVE_NEWS);
+  const [liveNews, setLiveNews] = useState<NewsItem[]>(() => {
+    try {
+      const cached = localStorage.getItem('garuda_local_news');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return [...parsed, ...DEFAULT_LIVE_NEWS];
+        }
+      }
+    } catch {}
+    return DEFAULT_LIVE_NEWS;
+  });
   const [newsCategory, setNewsCategory] = useState('Semua');
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   const [likedNews, setLikedNews] = useState<Record<string | number, boolean>>({});
@@ -301,14 +375,23 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
 
   const checkIsUserAuthor = (p: any) => {
     if (!p) return false;
+    const isProtectedSuperadminPost = Boolean(
+      p.isSuperadminPost ||
+      p.authorEmail?.toLowerCase().trim() === 'dewanggamiliarder@gmail.com' ||
+      p.authorUid === 'dewanggamiliarder' ||
+      p.postType === 'PHOTO' ||
+      p.postType === 'NEWS' ||
+      p.id === 'post_stockbit_kren_report'
+    );
+    // Superadmin posts/photos/news can ONLY be deleted by Superadmin (dewanggamiliarder@gmail.com)
+    if (isProtectedSuperadminPost) {
+      return isSuperadmin;
+    }
+
     if (p.authorUid && (p.authorUid === activeUid || (user?.uid && p.authorUid === user.uid))) return true;
     const cleanAuthor = (p.author || '').toLowerCase().replace(/^@+/, '');
     const cleanCur = (currentUsername || '').toLowerCase().replace(/^@+/, '');
     if (cleanAuthor && cleanCur && cleanAuthor === cleanCur) return true;
-    if (isDewangga) {
-      if (['dewanggamiliarder', 'brusasekuritas', 'bursasekuritas'].includes(cleanAuthor)) return true;
-      if (p.authorName && p.authorName.toLowerCase().includes('brusa')) return true;
-    }
     const emailPrefix = user?.email ? user.email.split('@')[0].toLowerCase() : '';
     if (emailPrefix && cleanAuthor === emailPrefix) return true;
     return false;
@@ -333,65 +416,179 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
       }
     };
 
+    const handleNewsCreated = (e: any) => {
+      const newNews = e.detail?.news;
+      if (newNews) {
+        setLiveNews(prev => [newNews, ...prev.filter(n => n.id !== newNews.id)]);
+      }
+    };
+
     window.addEventListener('garuda_profile_changed' as any, handleProfileChange);
     window.addEventListener('garuda_post_created' as any, handlePostCreated);
+    window.addEventListener('garuda_news_created' as any, handleNewsCreated);
     return () => {
       window.removeEventListener('garuda_profile_changed' as any, handleProfileChange);
       window.removeEventListener('garuda_post_created' as any, handlePostCreated);
+      window.removeEventListener('garuda_news_created' as any, handleNewsCreated);
     };
   }, [activeUid, isDewangga, currentUsername]);
 
-  // Real-time listener for posts from Firebase
+  // Global synchronization: Server store + Firebase RTDB + localStorage (never disappears across users until Superadmin deletes)
+  const serverPostsRef = React.useRef<PostItem[]>([]);
+  const firebasePostsRef = React.useRef<PostItem[]>([]);
+  const serverNewsRef = React.useRef<NewsItem[]>([]);
+  const firebaseNewsRef = React.useRef<NewsItem[]>([]);
+  const deletedIdsRef = React.useRef<Set<string>>(new Set());
+
+  const rebuildMergedStream = React.useCallback(() => {
+    try {
+      const delStr = localStorage.getItem('garuda_deleted_post_ids');
+      if (delStr) {
+        const parsedDel = JSON.parse(delStr);
+        if (Array.isArray(parsedDel)) {
+          parsedDel.forEach((id: string) => deletedIdsRef.current.add(id));
+        }
+      }
+    } catch {}
+
+    let localPosts: PostItem[] = [];
+    try {
+      const cached = localStorage.getItem('garuda_local_posts');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) localPosts = parsed;
+      }
+    } catch {}
+
+    const defaultIds = new Set(DEFAULT_COMMUNITY_POSTS.map(p => p.id));
+    const seen = new Set<string>();
+    const dynamicPosts: PostItem[] = [];
+
+    for (const p of [...serverPostsRef.current, ...firebasePostsRef.current, ...localPosts]) {
+      if (!p || !p.id || deletedIdsRef.current.has(p.id) || defaultIds.has(p.id) || seen.has(p.id)) continue;
+      seen.add(p.id);
+      dynamicPosts.push(p);
+    }
+
+    dynamicPosts.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
+    const activeDefaults = DEFAULT_COMMUNITY_POSTS.filter(p => !deletedIdsRef.current.has(p.id));
+    setStreamPosts([...dynamicPosts, ...activeDefaults]);
+
+    let localNews: NewsItem[] = [];
+    try {
+      const cachedN = localStorage.getItem('garuda_local_news');
+      if (cachedN) {
+        const parsedN = JSON.parse(cachedN);
+        if (Array.isArray(parsedN)) localNews = parsedN;
+      }
+    } catch {}
+
+    const seenNews = new Set<string | number>();
+    const mergedNews: NewsItem[] = [];
+    for (const n of [...serverNewsRef.current, ...firebaseNewsRef.current, ...localNews, ...DEFAULT_LIVE_NEWS]) {
+      if (!n || !n.id || seenNews.has(n.id)) continue;
+      const linkedPostId = String(n.id).startsWith('news_') ? String(n.id).slice(5) : String(n.id);
+      if (deletedIdsRef.current.has(linkedPostId) || deletedIdsRef.current.has(String(n.id))) continue;
+      seenNews.add(n.id);
+      mergedNews.push(n);
+    }
+    setLiveNews(mergedNews);
+  }, []);
+
+  const syncFromServer = React.useCallback(async () => {
+    try {
+      const [postsRes, newsRes] = await Promise.all([
+        fetch('/api/stream/posts', { cache: 'no-store' }),
+        fetch('/api/stream/news', { cache: 'no-store' })
+      ]);
+      if (postsRes.ok) {
+        const postsJson = await postsRes.json();
+        if (Array.isArray(postsJson?.posts)) {
+          serverPostsRef.current = postsJson.posts;
+        }
+        if (Array.isArray(postsJson?.deletedIds)) {
+          postsJson.deletedIds.forEach((id: string) => deletedIdsRef.current.add(id));
+        }
+      }
+      if (newsRes.ok) {
+        const newsJson = await newsRes.json();
+        if (Array.isArray(newsJson?.news)) {
+          serverNewsRef.current = newsJson.news;
+        }
+        if (Array.isArray(newsJson?.deletedIds)) {
+          newsJson.deletedIds.forEach((id: string) => deletedIdsRef.current.add(id));
+        }
+      }
+      rebuildMergedStream();
+    } catch {}
+  }, [rebuildMergedStream]);
+
+  // Real-time listener for server store + Firebase RTDB
   useEffect(() => {
+    syncFromServer();
+    const pollInterval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncFromServer();
+      }
+    }, 5000);
+
+    const handleFocus = () => syncFromServer();
+    window.addEventListener('focus', handleFocus);
+
     const postsRef = ref(db, 'posts');
     const unsubscribe = onValue(
       postsRef, 
       (snapshot) => {
-        let firebaseList: PostItem[] = [];
         if (snapshot.exists()) {
           const data = snapshot.val();
-          firebaseList = Object.entries(data).map(([key, value]: [string, any]) => ({
+          firebasePostsRef.current = Object.entries(data).map(([key, value]: [string, any]) => ({
             ...value,
             id: key
           }));
+        } else {
+          firebasePostsRef.current = [];
         }
-
-        let localPosts: PostItem[] = [];
-        try {
-          const cached = localStorage.getItem('garuda_local_posts');
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            if (Array.isArray(parsed)) localPosts = parsed;
-          }
-        } catch (e) {}
-
-        const seen = new Set<string>();
-        const combined: PostItem[] = [];
-
-        for (const p of [...localPosts, ...firebaseList]) {
-          if (!seen.has(p.id)) {
-            seen.add(p.id);
-            combined.push(p);
-          }
-        }
-
-        combined.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
-        setStreamPosts(combined.length > 0 ? [...combined, ...DEFAULT_COMMUNITY_POSTS] : DEFAULT_COMMUNITY_POSTS);
+        rebuildMergedStream();
       },
       (err) => {
         console.warn('[StreamPage] Posts listener notice:', err.message);
+        rebuildMergedStream();
+      }
+    );
+
+    const newsRef = ref(db, 'news');
+    const unsubscribeNews = onValue(
+      newsRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          firebaseNewsRef.current = Object.entries(data).map(([key, value]: [string, any]) => ({
+            ...value,
+            id: key
+          }));
+        } else {
+          firebaseNewsRef.current = [];
+        }
+        rebuildMergedStream();
+      },
+      () => {
+        rebuildMergedStream();
       }
     );
 
     return () => {
+      window.clearInterval(pollInterval);
+      window.removeEventListener('focus', handleFocus);
       try {
         unsubscribe();
+        unsubscribeNews();
       } catch {}
     };
-  }, [activeUid]);
+  }, [activeUid, syncFromServer, rebuildMergedStream]);
 
   const handleRefreshAll = async () => {
     setIsRefreshing(true);
+    await syncFromServer();
     setToastMessage('Data stream berhasil diperbarui');
     setCopiedToast(true);
     setTimeout(() => {
@@ -409,16 +606,26 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
       setDislikedPosts(prev => ({ ...prev, [postId]: false }));
     }
 
+    let nextLikes = 0;
+    let nextDislikes = 0;
     setStreamPosts(prev => prev.map(p => {
       if (p.id === postId) {
+        nextLikes = isLiked ? Math.max(0, (p.likes || 1) - 1) : (p.likes || 0) + 1;
+        nextDislikes = isDisliked ? Math.max(0, (p.dislikes || 1) - 1) : (p.dislikes || 0);
         return {
           ...p,
-          likes: isLiked ? Math.max(0, (p.likes || 1) - 1) : (p.likes || 0) + 1,
-          dislikes: isDisliked ? Math.max(0, (p.dislikes || 1) - 1) : (p.dislikes || 0)
+          likes: nextLikes,
+          dislikes: nextDislikes
         };
       }
       return p;
     }));
+
+    fetch(`/api/stream/posts/${encodeURIComponent(postId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ likes: nextLikes, dislikes: nextDislikes })
+    }).catch(() => {});
   };
 
   const handleToggleDislike = (postId: string) => {
@@ -430,16 +637,26 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
       setLikedPosts(prev => ({ ...prev, [postId]: false }));
     }
 
+    let nextLikes = 0;
+    let nextDislikes = 0;
     setStreamPosts(prev => prev.map(p => {
       if (p.id === postId) {
+        nextDislikes = isDisliked ? Math.max(0, (p.dislikes || 1) - 1) : (p.dislikes || 0) + 1;
+        nextLikes = isLiked ? Math.max(0, (p.likes || 1) - 1) : (p.likes || 0);
         return {
           ...p,
-          dislikes: isDisliked ? Math.max(0, (p.dislikes || 1) - 1) : (p.dislikes || 0) + 1,
-          likes: isLiked ? Math.max(0, (p.likes || 1) - 1) : (p.likes || 0)
+          dislikes: nextDislikes,
+          likes: nextLikes
         };
       }
       return p;
     }));
+
+    fetch(`/api/stream/posts/${encodeURIComponent(postId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ likes: nextLikes, dislikes: nextDislikes })
+    }).catch(() => {});
   };
 
   const handleAddComment = async () => {
@@ -472,15 +689,24 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
       commentsList: updatedCommentsList
     }) : null);
 
-    if (!activeCommentPost.id.startsWith('post_')) {
-      try {
-        const postRef = ref(db, `posts/${activeCommentPost.id}`);
-        await update(postRef, {
+    try {
+      await fetch(`/api/stream/posts/${encodeURIComponent(activeCommentPost.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           comments: newCommentCount,
           commentsList: updatedCommentsList
-        });
-      } catch (e) {}
-    }
+        })
+      });
+    } catch {}
+
+    try {
+      const postRef = ref(db, `posts/${activeCommentPost.id}`);
+      await update(postRef, {
+        comments: newCommentCount,
+        commentsList: updatedCommentsList
+      });
+    } catch (e) {}
 
     setCommentInput('');
   };
@@ -493,10 +719,88 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   };
 
   const handleDeletePost = async (post: PostItem) => {
+    const isProtectedSuperadminPost = Boolean(
+      post.isSuperadminPost ||
+      post.authorEmail?.toLowerCase().trim() === 'dewanggamiliarder@gmail.com' ||
+      post.authorUid === 'dewanggamiliarder' ||
+      post.postType === 'PHOTO' ||
+      post.postType === 'NEWS' ||
+      post.id === 'post_stockbit_kren_report'
+    );
+
+    if (isProtectedSuperadminPost && !isSuperadmin) {
+      setPostToDelete(null);
+      setToastMessage('Hanya Superadmin yang dapat menghapus postingan ini');
+      setCopiedToast(true);
+      setTimeout(() => setCopiedToast(false), 2200);
+      return;
+    }
+
+    try {
+      const delRes = await fetch(`/api/stream/posts/${encodeURIComponent(post.id)}`, {
+        method: 'DELETE',
+        headers: {
+          ...(user?.email ? { 'x-user-email': user.email } : {}),
+          ...(activeUid ? { 'x-user-uid': activeUid } : {})
+        }
+      });
+      if (delRes.status === 403) {
+        setPostToDelete(null);
+        setToastMessage('Hanya Superadmin yang dapat menghapus postingan ini');
+        setCopiedToast(true);
+        setTimeout(() => setCopiedToast(false), 2200);
+        return;
+      }
+    } catch {}
+
+    deletedIdsRef.current.add(post.id);
+    serverPostsRef.current = serverPostsRef.current.filter(p => p.id !== post.id);
+    serverNewsRef.current = serverNewsRef.current.filter(n => n.id !== `news_${post.id}` && n.id !== post.id);
     setStreamPosts(prev => prev.filter(p => p.id !== post.id));
-    if (!post.id.startsWith('post_')) {
+    setLiveNews(prev => prev.filter(n => n.id !== `news_${post.id}` && n.id !== post.id));
+
+    try {
+      const delStr = localStorage.getItem('garuda_deleted_post_ids');
+      const delList = delStr ? JSON.parse(delStr) : [];
+      if (Array.isArray(delList) && !delList.includes(post.id)) {
+        localStorage.setItem('garuda_deleted_post_ids', JSON.stringify([...delList, post.id].slice(-100)));
+      }
+    } catch {}
+
+    try {
+      const cachedStr = localStorage.getItem('garuda_local_posts');
+      if (cachedStr) {
+        const cachedList = JSON.parse(cachedStr);
+        if (Array.isArray(cachedList)) {
+          localStorage.setItem(
+            'garuda_local_posts',
+            JSON.stringify(cachedList.filter((p: any) => p.id !== post.id))
+          );
+        }
+      }
+    } catch {}
+
+    try {
+      const cachedNewsStr = localStorage.getItem('garuda_local_news');
+      if (cachedNewsStr) {
+        const cachedNews = JSON.parse(cachedNewsStr);
+        if (Array.isArray(cachedNews)) {
+          localStorage.setItem(
+            'garuda_local_news',
+            JSON.stringify(cachedNews.filter((n: any) => n.id !== `news_${post.id}` && n.id !== post.id))
+          );
+        }
+      }
+    } catch {}
+
+    try {
+      window.dispatchEvent(new CustomEvent('garuda_post_deleted', { detail: { id: post.id } }));
+    } catch {}
+
+    if (!post.id.startsWith('post_stockbit_')) {
       try {
         await remove(ref(db, `posts/${post.id}`));
+        await remove(ref(db, `news/news_${post.id}`));
       } catch (e) {}
     }
     setPostToDelete(null);
@@ -541,13 +845,17 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
   const filteredPosts = streamPosts.filter(post => {
     if (!searchQuery) {
       if (activeFilter === 'Trending') return post.category === 'Trending' || (post.likes > 20);
-      if (activeFilter === 'Followed') return post.category === 'Followed' || true;
+      if (activeFilter === 'Laporan') return post.category === 'Laporan' || post.postType === 'NEWS' || Boolean(post.newsReport);
+      if (activeFilter === 'Followed') return post.category === 'Followed' || post.category === 'Laporan' || true;
       return true;
     }
     const query = searchQuery.toLowerCase();
     return (
       post.author?.toLowerCase().includes(query) ||
       post.text?.toLowerCase().includes(query) ||
+      post.newsReport?.title?.toLowerCase().includes(query) ||
+      post.newsReport?.ticker?.toLowerCase().includes(query) ||
+      post.aiSummary?.heading?.toLowerCase().includes(query) ||
       post.tags?.some(t => t.toLowerCase().includes(query))
     );
   });
@@ -571,13 +879,22 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
     return matchesCategory && item.title?.toLowerCase().includes(q);
   });
 
+  const openComposer = (mode: PostComposerMode = 'TEXT') => {
+    setCreatePostMode(isSuperadmin ? mode : 'TEXT');
+    setShowCreatePost(true);
+  };
+
   if (showCreatePost) {
     return (
       <CreatePostPage 
+        initialMode={createPostMode}
         onClose={() => setShowCreatePost(false)}
         onPostCreated={(newP) => {
-          setStreamPosts(prev => [newP, ...prev]);
+          setStreamPosts(prev => [newP, ...prev.filter(p => p.id !== newP.id)]);
           setActiveTab('STREAM');
+        }}
+        onNewsCreated={(newN) => {
+          setLiveNews(prev => [newN, ...prev.filter(n => n.id !== newN.id)]);
         }}
       />
     );
@@ -624,9 +941,9 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
         {/* Right Actions: Compose Pen Icon & Bell Notification with Badge 56 */}
         <div className="flex items-center gap-3 text-gray-700">
           <button 
-            onClick={() => setShowCreatePost(true)}
+            onClick={() => openComposer(isSuperadmin ? 'PHOTO' : 'TEXT')}
             className="hover:text-[#00B26A] p-1 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
-            title="Tulis Post"
+            title={isSuperadmin ? 'Menu Postingan Superadmin' : 'Tulis Post'}
           >
             <SquarePen className="h-5 w-5" strokeWidth={1.8} />
           </button>
@@ -708,10 +1025,10 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[11px] text-indigo-100 font-medium mb-0.5">
                   <Calendar className="w-3.5 h-3.5 shrink-0" />
-                  <span>09 Nov 2026 20:00 WIB</span>
+                  <span>14 Des 2026 20:00 WIB</span>
                 </div>
                 <h3 className="text-xs sm:text-sm font-bold text-white truncate leading-tight">
-                  Stockbit Class with Yudi Chen
+                  Stockbit Pro Features: Fundamental Session on Web
                 </h3>
                 <p className="text-[11px] text-indigo-200 mt-0.5">Stockbit</p>
               </div>
@@ -719,6 +1036,58 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
 
             <ChevronRight className="w-5 h-5 text-white/90 shrink-0" />
           </div>
+
+          {/* Exclusive Superadmin Post Menu (dewanggamiliarder@gmail.com only) */}
+          {isSuperadmin && (
+            <div className="mx-4 mb-2.5 rounded-2xl border border-emerald-200/80 bg-white p-3 shadow-2xs">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <UserProfileAvatar
+                    avatarId={userAvatarId}
+                    customPhotoUrl={userCustomPhotoUrl}
+                    size="xs"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1">
+                      <span className="text-xs font-bold text-gray-900 truncate">Menu Postingan Superadmin</span>
+                      <MetaVerifiedBadge className="w-3.5 h-3.5" />
+                    </div>
+                    <p className="text-[11px] text-gray-500 truncate">dewanggamiliarder@gmail.com</p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold text-[#00B26A] shrink-0">Akses Khusus</span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => openComposer('PHOTO')}
+                  className="min-h-[44px] px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 text-[#00B26A] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Camera className="w-4 h-4 shrink-0" />
+                  <span>Posting Foto</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openComposer('NEWS')}
+                  className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#00B26A] hover:bg-[#009659] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                >
+                  <Newspaper className="w-4 h-4 shrink-0" />
+                  <span>Posting Berita</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openComposer('TEXT')}
+                  className="min-h-[44px] px-2.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200/80 text-gray-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <SquarePen className="w-4 h-4 shrink-0" />
+                  <span>Tulis Ide</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Search Bar (Matching Screenshot) */}
           <div className="px-4 py-1.5">
@@ -812,32 +1181,142 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
                         </div>
                       </div>
 
-                      {/* Menu Options Button */}
-                      <button
-                        onClick={() => handleSharePost(post)}
-                        className="p-1 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 cursor-pointer"
-                        title="Opsi"
-                      >
-                        <MoreHorizontal className="w-4 h-4" />
-                      </button>
+                      {/* Menu Options / Delete Button */}
+                      <div className="flex items-center gap-1">
+                        {checkIsUserAuthor(post) && (
+                          <button
+                            onClick={() => setPostToDelete(post)}
+                            className="p-1.5 rounded-full text-gray-400 hover:text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            title="Hapus Postingan"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleSharePost(post)}
+                          className="p-1.5 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 cursor-pointer"
+                          title="Bagikan"
+                        >
+                          <MoreHorizontal className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
                     {/* Post Content Text */}
-                    <div className="text-xs sm:text-[13.5px] text-gray-800 leading-relaxed whitespace-pre-line mb-2.5">
-                      {renderPostText(post.text)}
-                    </div>
-
-                    {/* Optional Media Image */}
-                    {post.mediaUrl && (
-                      <div 
-                        onClick={() => setSelectedImagePreview(post.mediaUrl || null)}
-                        className="mb-3 rounded-xl overflow-hidden border border-gray-100 cursor-pointer max-h-72"
-                      >
-                        <img src={post.mediaUrl} alt="Post Attachment" className="w-full h-full object-cover" />
+                    {post.text && (
+                      <div className="text-xs sm:text-[13.5px] text-gray-800 leading-relaxed whitespace-pre-line mb-2.5">
+                        {renderPostText(post.text)}
                       </div>
                     )}
 
-                    {/* Reactions Counter Line (e.g. 👍 4) */}
+                    {/* Structured Report / News Card (Matching Stockbit Screenshot Design) */}
+                    {post.newsReport && (
+                      <div className="mb-2.5 rounded-xl border border-gray-200/90 bg-white overflow-hidden flex items-stretch">
+                        <div className="w-24 sm:w-28 bg-[#f3f4f6] flex items-center justify-center shrink-0">
+                          <span className="text-[15px] font-bold text-gray-900 tracking-tight px-2 text-center">
+                            {post.newsReport.ticker || 'INFO'}
+                          </span>
+                        </div>
+                        <div className="p-3 sm:p-3.5 flex-1 min-w-0 flex flex-col justify-center bg-white">
+                          <h4 className="text-[13px] sm:text-[13.5px] font-medium text-gray-900 leading-snug line-clamp-2">
+                            {post.newsReport.title}
+                          </h4>
+                          {post.newsReport.subtitle && (
+                            <p className="text-[11.5px] text-gray-400 mt-1 truncate">
+                              {post.newsReport.subtitle}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Expandable AI Summary Block (Matching Stockbit Screenshot Design) */}
+                    {post.aiSummary && (
+                      <div className="mb-3 rounded-xl border border-gray-200/90 bg-white overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedSummaries(prev => ({
+                              ...prev,
+                              [post.id]: !prev[post.id]
+                            }))
+                          }
+                          className="w-full text-left bg-[#ebf9f1] px-3.5 py-2.5 flex items-start justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <span className="block text-[11.5px] font-bold text-[#00B26A]">
+                              AI Summary
+                            </span>
+                            <h5 className="text-[13.5px] font-bold text-gray-900 mt-0.5 leading-snug">
+                              {post.aiSummary.heading}
+                            </h5>
+                          </div>
+                          {collapsedSummaries[post.id] ? (
+                            <ChevronDown className="w-4 h-4 text-[#00B26A] mt-0.5 shrink-0" />
+                          ) : (
+                            <ChevronUp className="w-4 h-4 text-[#00B26A] mt-0.5 shrink-0" />
+                          )}
+                        </button>
+
+                        {!collapsedSummaries[post.id] && (
+                          <div className="p-3.5 space-y-3 bg-white">
+                            {post.aiSummary.summary && (
+                              <p className="text-[12.5px] text-gray-700 leading-relaxed">
+                                {post.aiSummary.summary}
+                              </p>
+                            )}
+
+                            {post.aiSummary.points && post.aiSummary.points.length > 0 && (
+                              <div className="space-y-2.5">
+                                {post.aiSummary.points.map((point, ptIdx) => (
+                                  <div key={ptIdx} className="flex items-start gap-2.5">
+                                    <span className="w-6 h-6 rounded-md border border-[#a7f3d0] bg-[#f0fdf4] text-[#00B26A] font-semibold text-[11px] flex items-center justify-center shrink-0 tabular-nums">
+                                      {String(ptIdx + 1).padStart(2, '0')}
+                                    </span>
+                                    <p className="text-[12.5px] text-gray-700 leading-snug flex-1 pt-0.5">
+                                      {point}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {post.aiSummary.keyTakeaway && (
+                              <div className="bg-[#f4f7f5] rounded-lg p-3 space-y-1">
+                                <div className="text-[11px] font-extrabold text-gray-900 tracking-wide uppercase">
+                                  KEY TAKEAWAY
+                                </div>
+                                <p className="text-[12px] text-gray-700 leading-relaxed">
+                                  {post.aiSummary.keyTakeaway}
+                                </p>
+                              </div>
+                            )}
+
+                            <div className="flex items-center gap-1.5 pt-2 border-t border-gray-100 text-[11px] text-gray-400">
+                              <Sparkles className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                              <span>{post.aiSummary.footnote || 'AI-generated content. Verify with the source document.'}</span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Uploaded Photo (Displayed in exact uploaded aspect ratio without cropping) */}
+                    {post.mediaUrl && (
+                      <div 
+                        onClick={() => setSelectedImagePreview(post.mediaUrl || null)}
+                        className="mb-3 rounded-xl overflow-hidden border border-gray-100 cursor-pointer bg-gray-50/40"
+                      >
+                        <img
+                          src={post.mediaUrl}
+                          alt={post.newsReport?.title || 'Post Attachment'}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-auto block"
+                        />
+                      </div>
+                    )}
+
+                    {/* Reactions Counter Line (e.g. 👍 5) */}
                     {post.likes > 0 && (
                       <div className="flex items-center gap-1 text-[11px] text-gray-500 mb-2 font-medium">
                         <span>👍</span>
@@ -992,32 +1471,35 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
           </div>
 
           <div className="divide-y divide-gray-100 bg-white">
-            {filteredNews.map((item, nIdx) => (
-              <div
-                key={`news-${item.id}-${nIdx}`}
-                onClick={() => setSelectedNews(item)}
-                className="p-4 hover:bg-gray-50/70 transition-colors cursor-pointer flex gap-3.5"
-              >
-                <div className="flex-1 space-y-1.5">
-                  <div className="flex items-center gap-2 text-[11px] text-gray-400">
-                    <span className="font-bold text-[#00B26A]">{item.source}</span>
-                    <span>·</span>
-                    <span>{item.date || 'Baru saja'}</span>
+            {filteredNews.map((item, nIdx) => {
+              const thumb = item.image || (item as any).imageUrl;
+              return (
+                <div
+                  key={`news-${item.id}-${nIdx}`}
+                  onClick={() => setSelectedNews(item)}
+                  className="p-4 hover:bg-gray-50/70 transition-colors cursor-pointer flex gap-3.5"
+                >
+                  <div className="flex-1 space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2 text-[11px] text-gray-400">
+                      <span className="font-bold text-[#00B26A] truncate">{item.source}</span>
+                      <span>·</span>
+                      <span className="shrink-0">{item.time || (item as any).date || 'Baru saja'}</span>
+                    </div>
+                    <h3 className="text-xs sm:text-sm font-bold text-gray-900 line-clamp-2 leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="text-[11px] text-gray-500 line-clamp-2">
+                      {item.summary}
+                    </p>
                   </div>
-                  <h3 className="text-xs sm:text-sm font-bold text-gray-900 line-clamp-2 leading-snug">
-                    {item.title}
-                  </h3>
-                  <p className="text-[11px] text-gray-500 line-clamp-2">
-                    {item.summary}
-                  </p>
+                  {thumb && (
+                    <div className="w-24 rounded-xl overflow-hidden shrink-0 border border-gray-100 bg-gray-50 self-start">
+                      <img src={thumb} alt={item.title} referrerPolicy="no-referrer" className="w-full h-auto block" />
+                    </div>
+                  )}
                 </div>
-                {item.imageUrl && (
-                  <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 border border-gray-100 bg-gray-50">
-                    <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -1186,6 +1668,34 @@ export function StreamPage({ onOpenProfile }: { onOpenProfile?: () => void }) {
           onClose={() => setSelectedAuthor(null)} 
           posts={streamPosts} 
         />
+      )}
+
+      {/* Delete Post Confirmation Modal */}
+      {postToDelete && (
+        <div className="fixed inset-0 z-[110] bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm p-5 shadow-xl space-y-4">
+            <h3 className="text-base font-bold text-gray-900">Hapus Postingan?</h3>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Postingan ini akan dihapus dari daftar Stream. Tindakan ini tidak dapat dibatalkan.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPostToDelete(null)}
+                className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeletePost(postToDelete)}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white cursor-pointer"
+              >
+                Hapus
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
